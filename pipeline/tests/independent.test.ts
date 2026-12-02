@@ -781,6 +781,16 @@ test("Phase 2b pins name their internal build root and are distinct from the Pha
     assert.match(pin.commit, /^[0-9a-f]{40}$/);
     assert.match(pin.tarballSha256, /^[0-9a-f]{64}$/);
     assert.match(pin.implementationDigest, /^sha256:[0-9a-f]{64}$/);
+    // A commit and a tarball that disagree with each other is the failure a
+    // format check cannot see: pinning sha A while downloading sha B's archive.
+    assert.ok(
+      pin.tarball.endsWith(`/${pin.commit}.tar.gz`),
+      `${pin.name}: the tarball URL must name the pinned commit`,
+    );
+    assert.ok(
+      pin.tarball.includes(`/${pin.repository}/`),
+      `${pin.name}: the tarball URL must name the pinned repository`,
+    );
     // The Go verifier id is the same identifier in both phases by construction;
     // the commit and the digest are what must differ.
     assert.ok(

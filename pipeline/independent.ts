@@ -1049,7 +1049,9 @@ async function readBytes(file: string): Promise<Uint8Array> {
 async function fileExists(file: string): Promise<boolean> {
   try {
     const found = await lstat(file);
-    return found.isFile();
+    // A launcher shipped as a relative symlink is still a launcher; `isFile()`
+    // alone would silently drop us to the module fallback.
+    return found.isFile() || found.isSymbolicLink();
   } catch {
     return false;
   }
