@@ -14,6 +14,8 @@ import {
   extractArchive,
   fetchArchive,
   type IndependentPin,
+  INDEPENDENT_PINS,
+  INDEPENDENT_PINS_PHASE2B,
   parseVerifierReport,
 } from "../independent.js";
 import { renderEvidenceMarkdown } from "../evidence.js";
@@ -770,4 +772,42 @@ test("archive retry backoff is exponential, capped and jittered", () => {
   const capped = archiveRetryDelayMs(10, () => 0.5);
   assert.ok(capped >= ARCHIVE_FETCH_MAX_DELAY_MS / 2);
   assert.ok(capped <= ARCHIVE_FETCH_MAX_DELAY_MS);
+});
+
+test("Phase 2b pins name their internal build root and are distinct from the Phase 2a pins", () => {
+  assert.equal(INDEPENDENT_PINS_PHASE2B.length, 3);
+  for (const pin of INDEPENDENT_PINS_PHASE2B) {
+    assert.ok(pin.sourceSubdir !== undefined, `${pin.name}: the Phase 2b archive nests its module`);
+    assert.match(pin.commit, /^[0-9a-f]{40}$/);
+    assert.match(pin.tarballSha256, /^[0-9a-f]{64}$/);
+    assert.match(pin.implementationDigest, /^sha256:[0-9a-f]{64}$/);
+    // A commit and a tarball that disagree with each other is the failure a
+    // format check cannot see: pinning sha A while downloading sha B's archive.
+    assert.ok(
+      pin.tarball.endsWith(`/${pin.commit}.tar.gz`),
+      `${pin.name}: the tarball URL must name the pinned commit`,
+    );
+    assert.ok(
+      pin.tarball.includes(`/${pin.repository}/`),
+      `${pin.name}: the tarball URL must name the pinned repository`,
+    );
+    // `go build .` fails in a nested module whose main package is not at the
+    // module root, so the pin must say where to build.
+    if (pin.name === "go") {
+      assert.equal(pin.buildTarget, "./cmd/pap", "the Phase 2b go main package is nested");
+    } else {
+      assert.equal(pin.buildTarget, undefined, `${pin.name}: no build target is needed`);
+    }
+    // The Go verifier id is the same identifier in both phases by construction;
+    // the commit and the digest are what must differ.
+    assert.ok(
+      !INDEPENDENT_PINS.some((phase2a) => phase2a.commit === pin.commit),
+      `${pin.name}: the Phase 2b pin must not reuse a Phase 2a commit`,
+    );
+  }
+  // The layout the repair branches actually have; a wrong root would fail the build.
+  const roots = Object.fromEntries(
+    INDEPENDENT_PINS_PHASE2B.map((pin) => [pin.name, pin.sourceSubdir]),
+  );
+  assert.deepEqual(roots, { rust: "verifier", go: "impl", python: "." });
 });
