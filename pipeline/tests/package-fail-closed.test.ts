@@ -290,21 +290,14 @@ test("a manifest with an unknown member is FAIL and NOT_ACCEPTED (F30)", async (
 });
 
 /**
- * RFC §4.3.3 and F31: an undeclared regular file is a warning. RFC §4.3.3
- * says the verifier never opens it; what this case observes is that it leaves
- * package-derived identities and the verdict unchanged. The recorded gate rule
- * (sdlc-pipeline.md §5, rule 2) names verdict, coverage, dimensions and
- * limit-stopped scope, so the gate ACCEPTS the report with the warning in
- * `limitations[]`. This is a characterization, not a failure path: it pins the
- * outcome so that a change in either direction is a visible decision.
- *
- * Maintainer decision (D5a): the CI `determinism` helper (`pipeline/ci.ts`)
- * fails on any diagnostic, and D5a says the gate does not silently allowlist
- * expected limitations. Whether `gate:core000` should reject a PASS report
- * that carries a diagnostic other than a limit stop is a gate-rule decision;
- * this test records the current behaviour and does not make it.
+ * RFC §4.3.3 and F31: an undeclared regular file is a warning. The verifier
+ * still reports `PASS`, and RFC §4.3.3 says it never opens the file; what this
+ * case observes is that the warning leaves package-derived identities and the
+ * verdict unchanged. The acceptor does not accept it: ODR-PIP-001 rejects a
+ * `PASS` report that carries a diagnostic beyond a limit stop, so the decision
+ * is `NOT_ACCEPTED` and names the code.
  */
-test("an undeclared file is a warning: package identities and the acceptance outcome do not change", async () => {
+test("an undeclared file keeps the verifier PASS but the gate rejects it (ODR-PIP-001)", async () => {
   const dir = await copyPackage("undeclared-file");
   const extra = path.join(dir, "artifacts", "EXTRA.md");
   await writeFile(extra, "not declared by the manifest\n", "utf8");
@@ -328,8 +321,17 @@ test("an undeclared file is a warning: package identities and the acceptance out
   );
 
   const { exitCode, decision } = await decide(stdout);
-  assert.equal(exitCode, 0, reasonsOf(decision));
-  assert.equal(decision.decision, "ACCEPTED");
-  assert.deepEqual(decision.reasons, []);
+  assert.equal(exitCode, 1, reasonsOf(decision));
+  assert.equal(decision.decision, "NOT_ACCEPTED");
+  assert.equal(decision.verdict, "PASS", "the verifier verdict is copied unchanged");
   assert.equal(decision.packageIdentity, baseline.identities.packageIdentity);
+  assert.match(
+    reasonsOf(decision),
+    /report carries diagnostics or limitations beyond a limit stop: pap\.package\.undeclared-file/,
+  );
+  // Only the D5a rule rejects it: the pinned policy, coverage and dimensions are
+  // all positive, so the same package without the extra file is ACCEPTED.
+  assert.deepEqual(decision.reasons, [
+    "report carries diagnostics or limitations beyond a limit stop: pap.package.undeclared-file",
+  ]);
 });
