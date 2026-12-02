@@ -58,26 +58,37 @@ same case.
 
 [`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json) selects cases from the frozen
 [`cases.json`](../../pap/fixtures/pap-v0.1/cases.json) corpus; it does not add, modify or renumber a
-case. Its cases are the ones whose outcome is decided by a check itself — the failing or
-`NOT_EVALUATED` check in `cases.json`'s own `dimensions.checks` for that case:
+case. Its cases are the ones the **Phase 2b gate decides**, which is deliberately narrower than "a case that
+has a check entry":
+
+- a check outcome **decides** the case: the check is `FAIL` and the failing assertion is the one
+  that makes the verdict `FAIL` (F02–F06, F20, F71, F73–F79);
+- a check reports `NOT_EVALUATED` because its **claim file is absent** while the manifest declares
+  the check required — the case the gate must get right for an incomplete package (F44, F45);
+- the clean baseline F01, where all three checks must be `PASS`.
+
+That is 17 cases: 14 with a deciding check, two `NOT_EVALUATED`-by-absent-claim, and F01:
 
 - `digest-integrity`: F02, F03, F04, F20, F71;
-- `source-quote`: F05, F73, F74, F44, F58;
+- `source-quote`: F05, F73, F74, F44;
 - `relation-consistency`: F06, F75, F76, F77, F78, F79, F45;
 - clean baseline: F01.
 
-That is 18 cases: 17 with a decided check outcome plus F01. Every expectation in the case set was
-re-observed from the reference verifier at the case-set commit and agrees with `cases.json` on
-`exitCode`, `verdict`, `coverage.full` and each check outcome. `F58` is in `source-quote`: its
-provenance claim is cross-field invalid, so that check decides the case and the verdict is `FAIL`,
-not `NOT_EVALUATED`.
+Every expectation was re-observed from the reference verifier at the case-set commit and agrees with
+`cases.json` on `exitCode`, `verdict`, `coverage.full` and each check outcome, and the family of each
+case agrees with `cases.json`'s own `dimensions.checks`.
 
-Out of the Phase 2b set, and why: the Phase 2a surface (F21, F22, F29, F30, F50–F56, F60, F84) is
-already compared by C6; Tier B signature cases are Phase 2c; resource-limit cases are Phase 2d; and
-`F72`/`F80`/`F81`/`F86` (claim-version handling) are Phase 2c territory. A check whose outcome is
-`NOT_EVALUATED` for a reason outside the check (a limit, an unsupported claim version) stays out of
-the 2b gate. So does `F70`: every check there is `NOT_EVALUATED` because the package identity is
-invalid, so it decides nothing about a check.
+Deliberately **out**, beyond the Phase 2a surface already compared by C6 (F21, F22, F29, F30,
+F50–F56, F60, F84) and the Tier B and limit cases (Phase 2c/2d):
+
+- **F58** — the provenance claim is cross-field invalid, so `cases.json` decides it by
+  `integrity.package: FAIL` with no check entry; the verdict never reaches the source-quote
+  assertion. It is a §7.4 rule 1 case, not a check case, and it moves to the check-cross-field
+  slice when the RFC distinguishes the two.
+- **F70** — the package identity itself is invalid, so every check is `NOT_EVALUATED` for a reason
+  outside the checks; like F58 it decides nothing about a check outcome.
+- **`NOT_EVALUATED` for a reason outside the check** (a resource limit, an unsupported claim
+  version) — Phase 2d and Phase 2c.
 
 ### 2.3 Check records: what an implementation must emit
 
@@ -87,7 +98,7 @@ every witness field named below, so a missing field is a schema failure, not a c
 
 | Check | Required comparisons | Advisory (recorded, not fatal) |
 |---|---|---|
-| `pap.check.digest-integrity/1` | `package` **exact**; `artifacts`, `sources`, `inputs`, `claims` in `subjectDigests` as sets of `(id, digest)`; `scope.artifacts` and `scope.sources` as sets; the multiset of `(subject.kind, subject.id)` over `recomputed-digest` witnesses — a witness per compared subject has no declared `id` for the package subject, so its `(kind, id)` is what is compared | the order of the witnesses (§3 A1); the `declared`/`computed` pair of an **input** witness, because RFC §8.2 does not say whether the witness value is the `pap.input.file.v1` digest or the raw bytes (§3 A7) |
+| `pap.check.digest-integrity/1` | `package` **exact**; `build.normalizedInputDigest` from the manifest against the recomputed set digest when the implementation reports both (RFC §8.4 step 5) — the report carries it in `identities.normalizedInputDigest`, so compare those two rather than a record field; `artifacts`, `sources`, `inputs`, `claims` in `subjectDigests` as sets of `(id, digest)`; `scope.artifacts` and `scope.sources` as sets; the multiset of `(subject.kind, subject.id)` over `recomputed-digest` witnesses — a witness per compared subject has no declared `id` for the package subject, so its `(kind, id)` is what is compared | the order of the witnesses (§3 A1); the `declared`/`computed` pair of an **input** witness, because RFC §8.2 does not say whether the witness value is the `pap.input.file.v1` digest or the raw bytes (§3 A7) |
 | `pap.check.source-quote/1` | `package` **exact**; `sources` as a set of `(id, digest)`; `claims` limited to `provenance`; `scope.bindings`, `scope.evaluated`, `scope.unavailable` **exact**; `scope.sources` as a set; the set of `source-span` witnesses by `(sourceId, sourceDigest, range.start, range.end, quoteDigest, extractedDigest)` | witness order; whether a binding whose range is invalid emits a span at all (§3 A2 — the reference emits none for F73) |
 | `pap.check.relation-consistency/1` | `package` **exact**; `claims` limited to `relations`; `scope.entities` and `scope.edges` **exact**; exactly one `relation-violation-list`, and both reports agree on whether it is empty | the `violations[]` entries when the list is non-empty: one edge may legitimately produce several entries, and the reference does so for F77/F79 (§3 A3) |
 
@@ -133,13 +144,13 @@ These are recorded for the RFC, not decided here. Each is either excluded from t
 
 | # | Where | The ambiguity | How Phase 2b avoids depending on it |
 |---|---|---|---|
-| A1 | RFC §8.2 | digest-integrity's listed witness order is «artifacts, embedded sources, inputs, declared claims», while the check record's `checks[]` order is `checkSpecs` order and the §8.2 `subjectDigests` object lists `artifacts, sources, inputs`; the relation between the two orders is not stated. | witnesses are compared as a multiset (§2.3) |
+| A1 | RFC §8.2 | the evidence table fixes the witness order («artifacts, embedded sources, inputs, declared claims») and says implementations MUST NOT reorder them, but the `subjectDigests` arrays and `scope` are not given an order, and D.5 lists the subjects in a different order (`artifacts, sources, inputs, claims`). Two conformant records can therefore differ in the order of `subjectDigests` keys. | witnesses compared as a multiset; `subjectDigests` compared as sets (§2.3) |
 | A2 | RFC §8.5 step 3 vs Appendix D.5 | the paragraph after the witness table says §8.2 pins the record evidence; §8.5 step 3 emits one `source-span` per evaluated binding «in provenance-claim order» and step 2 says a range failure emits no span, so the number of witnesses can differ between implementations that agree on the outcome. | spans compared as a set; count advisory |
 | A3 | RFC §8.6.7 | for a violation list the RFC pins the sort key `(code, subject, detail)` but not whether one edge may produce several entries (e.g. a kind mismatch on both endpoints). | emptiness and non-emptiness compared; entries advisory |
-| A4 | RFC §4.3.4, §11.4 | when a resource limit stops a declared payload mid-way, which `computed` identities exist depends on the implementation's read order; RFC §4.3.4 pins the order but only for the reference's own documented sequence. | limit cases are out of the 2b set (Phase 2d) |
+| A4 | RFC §4.3.4 | the payload read order *is* normative («artifacts, then embedded sources, then inputs, then claims, each in manifest order»), so the `computed` values on a total-byte stop agree across implementations. What is left open is only the **advisory** budget a verifier may apply to its own scan, which the RFC leaves implementation-defined. | the 2b set contains no limit case (Phase 2d), so no decision depends on it |
 | A5 | RFC §4.9, §11.4 | the strict-JSON member set an implementation must reject is specified for the manifest; for a check record with an unknown member the outcome is `checks[]` schema failure, which implementations may report as `FAIL` or refuse to emit. | the 2b set contains no schema-invalid check records |
-| A7 | RFC §8.2 vs Appendix D.5 | the evidence table says one `recomputed-digest` per compared subject; for an **input** the natural value is the manifest's `pap.input.file.v1` digest, while the other subjects are hashed from their raw bytes (`pap.artifact.v1`, `pap.source.raw.v1`, `pap.claims.v1`). The RFC does not say which of the two an input witness must show, and both readings satisfy D.5. | input witnesses are compared on `(subject.kind, subject.id)` only; their `declared`/`computed` values are advisory (§2.3) |
 | A6 | RFC §6.9, §7.7 | a limitation is required for every non-positive required dimension. For a `NOT_EVALUATED` *check* the RFC names the diagnostic `pap.check.not-evaluated` and the reference emits it in both `diagnostics[]` and `limitations[]`, but the RFC does not say the limitation list must mirror the diagnostic; an implementation may put the reason in one place and not the other and still explain the status. | Phase 2b compares check outcomes, not the `diagnostics[]`/`limitations[]` arrays; the corpus's own `diagnosticCodes`/`limitationCodes` stay the normative statement |
+| A7 | RFC §8.2 / §5.2 vs Appendix D.5 | `pap.artifact.v1`, `pap.source.raw.v1` and `pap.claims.v1` hash raw bytes, and `pap.quote.v1` hashes the extracted span, but neither §8.2 nor D.5 says which digest an **input** witness must show: the manifest value (`pap.input.file.v1`) or a recomputation over the same bytes. The reference reports manifest digest as `declared` and the `pap.input.file.v1` recomputation as `computed` (verified on F04). | input witnesses are compared on `(subject.kind, subject.id)` only; `declared`/`computed` are advisory (§2.3) |
 
 ## 4. Deliverables owned by #333
 
@@ -153,7 +164,7 @@ These are recorded for the RFC, not decided here. Each is either excluded from t
 ## 5. Non-goals
 
 - No change to the reference verifier, its schemas, diagnostics, verdict model or corpus.
-- No RFC amendment: the six ambiguities in §3 are recorded, not resolved.
+- No RFC amendment: the seven ambiguities in §3 are recorded, not resolved.
 - No Phase 2c/2d, Tier B, Gate 2 or RFC §9.1 conformance claim.
 
 ## 6. Owner approval

@@ -51,8 +51,7 @@
       "F05-quote-span",
       "F73-check-span-out-of-range",
       "F74-claim-binding-duplicate",
-      "F44-no-provenance",
-      "F58-undeclared-source"
+      "F44-no-provenance"
     ],
     "relation-consistency": [
       "F06-relation-edge",
@@ -65,10 +64,11 @@
     ]
   },
   "summary": {
-    "full": 18,
-    "excluded": 1,
-    "total": 18,
+    "full": 17,
+    "excluded": 2,
+    "total": 17,
     "excludedCases": [
+      "F58-undeclared-source: decided by integrity.package (the provenance claim is cross-field invalid) with no check entry, so the verdict never reaches a check assertion (ODR-PAP-009 §2.2)",
       "F70-package-duplicate-id: every check NOT_EVALUATED because the package identity is invalid, so it decides nothing about a check"
     ]
   },
@@ -315,31 +315,6 @@
       "expect": {
         "exitCode": 2,
         "verdict": "INCOMPLETE",
-        "coverageFull": false,
-        "checks": {
-          "pap.check.digest-integrity/1": "PASS",
-          "pap.check.source-quote/1": "NOT_EVALUATED",
-          "pap.check.relation-consistency/1": "PASS"
-        }
-      }
-    },
-    {
-      "caseId": "F58-undeclared-source",
-      "profile": "checkRecords",
-      "fixture": "pap/fixtures/pap-v0.1/F58-undeclared-source",
-      "command": [
-        "verify",
-        ".",
-        "--trust-policy",
-        "../trust-policy/unsigned-valid.json",
-        "--format",
-        "json",
-        "--now",
-        "2026-11-02T00:00:00Z"
-      ],
-      "expect": {
-        "exitCode": 1,
-        "verdict": "FAIL",
         "coverageFull": false,
         "checks": {
           "pap.check.digest-integrity/1": "PASS",

@@ -28,8 +28,8 @@ An implementation must be buildable from the normative text alone:
 | RFC §5.2, Appendix E.2/E.6 | digest domains and framing — a digest is `H(domain, octets) = SHA-256(ASCII(domain) ‖ 0x00 ‖ octets)` |
 | RFC Appendix D.1, D.2, D.5 and `pap/schemas/check-record.schema.json` | claim-file shapes and the check-record schema |
 | RFC Appendix J.2–J.3 | the stable diagnostic codes a check may emit |
-| [`ODR-PAP-009`](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md) | what is compared, at what granularity, and the six recorded ambiguities |
-| [`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json) | the 18 cases and their expected outcomes, re-observed from the reference |
+| [`ODR-PAP-009`](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md) | what is compared, at what granularity, and the seven recorded ambiguities (A1–A7) |
+| [`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json) | the 17 case **inputs** only — `fixture` and `command`. The `expect` block is the harness owner's oracle: an implementation that reads it tunes to expected outcomes instead of implementing the check, so it is withheld from the implementation session and handed over only after the reports exist |
 
 Do **not** port the reference implementation in `pap/src/`. The point of the exercise is a second
 reading of the spec; that is also why the comparison is field by field and why the harness compares
@@ -47,7 +47,9 @@ For each case of the Phase 2b set, one **verification report** that is Appendix 
 - `checker` = the implementation's own identity (RFC §5.8), never the reference's.
 
 The report is validated against `pap/schemas/verification-report.schema.json` and each record
-against `pap/schemas/check-record.schema.json` before anything is compared.
+against `pap/schemas/check-record.schema.json` before anything is compared. To run a case exactly as
+the case set records it, use the verifier entry point `bun pap/src/cli.ts verify …` with the case's
+`command` array; the reference source under `pap/src/` is still not a source to read (§2).
 
 **Determinism.** Two runs of the same case must produce byte-identical reports after normalizing
 `package.path` and `policy.path` (the same `--now`, the same package bytes). A difference is a
@@ -63,7 +65,7 @@ the blind-lab session delivers the implementations and their case-set reports.
 
 ## 5. First-look deliverables from the blind-lab session
 
-1. the three implementations, each able to run the 18 cases and emit the reports of §3;
+1. the three implementations, each able to run the 17 cases and emit the reports of §3;
 2. a short record per implementation: how the RFC text was read, what was ambiguous, what the
    implementation chose for each §3 ambiguity of ODR-PAP-009;
 3. the case-set reports, and a statement of any place where the implementation disagrees with the
