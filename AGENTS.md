@@ -223,7 +223,8 @@ organisation** the work touches: `contract-builder`, `blind-lab`, and the
 - when evidence from another repository contradicts such a decision, the decision is
   revisited there with a date, not silently overridden;
 - the maintainer **does not merge through an agent**: CI, the Code Owner review and the
-  human merge stay the gates (`docs/decisions/ODR-PROC-001`), and agent-authored pull
+  human merge stay the gates
+  ([ODR-PROC-001](docs/decisions/ODR-PROC-001-branch-protection-and-agent-merge.md)), and agent-authored pull
   requests are merged by the maintainer personally.
 
 - This project is also worked on by an automated agent (GitHub account

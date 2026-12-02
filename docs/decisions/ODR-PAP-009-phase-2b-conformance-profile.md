@@ -151,8 +151,8 @@ This is a decision, not a reading of the existing text: the blind-lab batch aske
 question after three implementations agreed with each other and diverged from the reference on one
 field, and the answer needs to be recorded where the profile lives.
 
-**Consequence for `subjectDigests`.** The field carries one digest per subject and no declared /
-computed pair, unlike the `recomputed-digest` witness (RFC §8.3). The profile therefore compares it
+**Consequence for `subjectDigests`.** The field carries one digest per subject and no `declared`/`computed`
+pair, unlike the `recomputed-digest` witness (RFC §8.3). The profile therefore compares it
 as a set (§2.3) and does not decide which of the two readings an implementation must use. The
 readings are recorded in §3 as A8, with the maintainer's position: the recomputed identity (RFC
 §5, "recomputed by the verifier") is the reading the RFC supports, and the field should be pinned
