@@ -150,6 +150,11 @@ async function writeRaw(name: string, text: string): Promise<string> {
   return file;
 }
 
+/** The decision's reasons that match `pattern`. */
+function reasonsThatMatch(decision: AcceptanceDecision, pattern: RegExp): readonly string[] {
+  return decision.reasons.filter((reason) => pattern.test(reason));
+}
+
 /** Copy the baseline policy, change its signature mode, and return its new digest. */
 function policyWithSignatureMode(mode: "disabled" | "optional" | "required"): {
   readonly policy: Record<string, any>;
@@ -527,6 +532,81 @@ test("gate rejects policy absence, schema-invalid policy and policy mismatch", a
   const stale = cloneReport();
   stale.policy.state = "STALE";
   await expectRejected("policy-stale", stale, /report policy state is STALE/);
+});
+
+test("gate rejects a PASS report that carries a diagnostic other than a limit stop (ODR-PIP-001)", async () => {
+  // The undeclared-file case of corpus F31: RFC §4.3.3 keeps the verdict PASS
+  // and the verifier reports a warning; the acceptor does not accept it.
+  const warned = cloneReport();
+  warned.diagnostics.push({
+    code: "pap.package.undeclared-file",
+    severity: "warning",
+    scope: "artifacts/EXTRA.md",
+    message: "an undeclared file is present and was not read",
+  });
+  const decision = await expectRejected(
+    "warned-pass",
+    warned,
+    /report carries diagnostics or limitations beyond a limit stop: pap\.package\.undeclared-file/,
+  );
+  assert.equal(decision.verdict, "PASS", "the verifier verdict is unchanged");
+  assert.equal(decision.packageIdentity, baselineReport.identities.packageIdentity);
+
+  // A limitation alone is the same case: some diagnostics are reported as a
+  // limitation too, and either side of the report must name the code.
+  const limited = cloneReport();
+  limited.limitations.push({
+    code: "pap.extension.ignored",
+    detail: "an unknown non-critical extension was ignored",
+  });
+  const limitationDecision = await expectRejected(
+    "limited-pass",
+    limited,
+    /report carries diagnostics or limitations beyond a limit stop: pap\.extension\.ignored/,
+  );
+  assert.equal(
+    reasonsThatMatch(limitationDecision, /pap\.package\.limit-exceeded/).length,
+    0,
+    "a non-limit entry does not borrow the limit-stop reason",
+  );
+});
+
+test("gate names every offending code once, in sorted order", async () => {
+  const report = cloneReport();
+  report.diagnostics.push(
+    {
+      code: "pap.package.undeclared-file",
+      severity: "warning",
+      scope: "artifacts/B.md",
+      message: "b",
+    },
+    {
+      code: "pap.extension.ignored",
+      severity: "info",
+      scope: "extensions",
+      message: "a",
+    },
+    {
+      code: "pap.package.undeclared-file",
+      severity: "warning",
+      scope: "artifacts/A.md",
+      message: "a",
+    },
+  );
+  report.limitations.push({
+    code: "pap.package.undeclared-file",
+    detail: "an undeclared file is present and was not read",
+  });
+  const decision = await expectRejected(
+    "many-warnings",
+    report,
+    /report carries diagnostics or limitations beyond a limit stop: pap\.extension\.ignored, pap\.package\.undeclared-file$/,
+  );
+  assert.equal(
+    reasonsThatMatch(decision, /beyond a limit stop/).length,
+    1,
+    "one reason names the whole set",
+  );
 });
 
 test("gate rejects limit-stopped scope even when other fields claim PASS", async () => {

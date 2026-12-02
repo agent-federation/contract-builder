@@ -689,11 +689,27 @@ function evaluateNegativeStates(report: ReportView, reasons: Set<string>): void 
       reasons.add(`required check ${result.checkId} is NOT_EVALUATED`);
     }
   }
-  const limitStopped = [...report.diagnostics, ...report.limitations].some(
-    (entry) => entry.code === "pap.package.limit-exceeded",
-  );
+  const entries = [...report.diagnostics, ...report.limitations];
+  const limitStopped = entries.some((entry) => entry.code === "pap.package.limit-exceeded");
   if (limitStopped) {
     reasons.add("report records limit-stopped scope (pap.package.limit-exceeded)");
+  }
+  // D5a as recorded in ODR-PIP-001: a PASS report that still carries a
+  // diagnostic or limitation beyond a limit stop is not accepted, and the
+  // decision names the offending codes. The verifier keeps its own verdict;
+  // this rule is the acceptor's, not a verdict change. A report with an
+  // additional error is still rejected, by the verdict reason and this one.
+  const unrelated = [
+    ...new Set(
+      entries
+        .filter((entry) => entry.code !== "pap.package.limit-exceeded")
+        .map((entry) => entry.code),
+    ),
+  ].sort(compareStrings);
+  if (unrelated.length > 0) {
+    reasons.add(
+      `report carries diagnostics or limitations beyond a limit stop: ${unrelated.join(", ")}`,
+    );
   }
 }
 
