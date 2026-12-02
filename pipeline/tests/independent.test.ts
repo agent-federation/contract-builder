@@ -17,6 +17,10 @@ import {
   INDEPENDENT_PINS,
   INDEPENDENT_PINS_PHASE2B,
   parseVerifierReport,
+  REQUIRED_CHECKS,
+  VERIFIER_ORDER,
+  type VerifierExecution,
+  type VerifierName,
 } from "../independent.js";
 import { renderEvidenceMarkdown } from "../evidence.js";
 import {
@@ -523,6 +527,9 @@ test("archive extraction accepts a regular top-level-directory archive", {
 
 const ARCHIVE_BODY = new TextEncoder().encode("pinned archive bytes\n");
 
+/** The cache file name a pin maps to; asserted in the retry/stale-cache tests. */
+const CACHE_NAME_FOR_RETRY_PIN = "pap.verifier.rust-0123456.tar.gz";
+
 const RETRY_PIN: IndependentPin = {
   name: "rust",
   id: "pap.verifier.rust",
@@ -583,7 +590,10 @@ test("fetchArchive retries a 503/503/200 sequence and verifies the pin", async (
       random: () => 0.5,
     });
 
-    assert.equal(archive, path.join(root, "rust.tar.gz"));
+    // The cache file is keyed by pin identity, not by name: `rust` names both a
+    // Phase 2a and a Phase 2b pin, and a name-keyed cache would hand one phase's
+    // archive to the other.
+    assert.equal(archive, path.join(root, CACHE_NAME_FOR_RETRY_PIN));
     assert.deepEqual(new Uint8Array(await readFile(archive)), ARCHIVE_BODY);
     assert.equal(stub.calls(), 3);
     assert.equal(stub.sleeps.length, 2);
@@ -602,7 +612,7 @@ test("fetchArchive retries every retryable HTTP status once", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "c6-fetch-statuses-"));
   try {
     for (const status of [429, 500, 502, 503, 504]) {
-      await rm(path.join(root, "rust.tar.gz"), { force: true });
+      await rm(path.join(root, CACHE_NAME_FOR_RETRY_PIN), { force: true });
       const stub = retryStub([
         () => statusResponse(status),
         () => new Response(ARCHIVE_BODY, { status: 200 }),
@@ -619,7 +629,7 @@ test("fetchArchive retries every retryable HTTP status once", async () => {
 test("fetchArchive re-downloads a cached archive that does not match the pin", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "c6-fetch-stale-cache-"));
   try {
-    const cached = path.join(root, "rust.tar.gz");
+    const cached = path.join(root, CACHE_NAME_FOR_RETRY_PIN);
     await writeFile(cached, "stale bytes");
     const stub = retryStub([
       () => statusResponse(503),
@@ -810,4 +820,155 @@ test("Phase 2b pins name their internal build root and are distinct from the Pha
     INDEPENDENT_PINS_PHASE2B.map((pin) => [pin.name, pin.sourceSubdir]),
   );
   assert.deepEqual(roots, { rust: "verifier", go: "impl", python: "." });
+});
+
+// ---------------------------------------------------------------------------
+// ODR-PAP-009 §2.3: the checkRecords comparison.
+// ---------------------------------------------------------------------------
+
+/** A check record shaped like the Phase 2b pins emit, overridable per field. */
+function recordReport(
+  name: VerifierName,
+  overrides: Partial<{
+    subjectDigests: Record<string, unknown>;
+    scope: Record<string, unknown>;
+    witnesses: unknown[];
+  }> = {},
+): Record<string, unknown> {
+  const pin = INDEPENDENT_PINS_PHASE2B.find((candidate) => candidate.name === name);
+  const report = reportFor(name, {
+    verdict: "FAIL",
+    checkOutcome: "FAIL",
+    ...(pin === undefined ? {} : { id: pin.id, implementationDigest: pin.implementationDigest }),
+  });
+  const subjectDigests = overrides.subjectDigests ?? {
+    package: "sha256:package",
+    artifacts: [{ id: "artifact:acme", digest: "sha256:art" }],
+    sources: [{ id: "SRC-ACME", digest: "sha256:src" }],
+    inputs: [{ id: "input:project", digest: "sha256:in" }],
+    claims: [{ id: "claims/provenance.json", digest: "sha256:cl" }],
+  };
+  const scope = overrides.scope ?? {
+    artifacts: ["artifact:acme"],
+    sources: ["SRC-ACME"],
+    bindings: 1,
+    evaluated: 1,
+  };
+  const witnesses = overrides.witnesses ?? [
+    {
+      type: "source-span",
+      sourceId: "SRC-ACME",
+      sourceDigest: "sha256:src",
+      range: { start: 0, end: 4 },
+      quoteDigest: "sha256:q",
+      extractedDigest: "sha256:e",
+    },
+  ];
+  report.checks = REQUIRED_CHECKS.map((checkId) => ({
+    checkId,
+    checkVersion: "1",
+    subjectDigests,
+    scope,
+    checker: { id: "pap.verifier.x", version: "0.1.0", implementationDigest: "sha256:x" },
+    outcome: "FAIL",
+    witnesses,
+    diagnostics: [],
+  }));
+  return report;
+}
+
+function recordsBatch(
+  mutate: Partial<Record<"go" | "python" | "rust", (report: Record<string, unknown>) => void>> = {},
+) {
+  const executions = VERIFIER_ORDER.map((name) => {
+    const report = recordReport(name);
+    if (name !== "reference") mutate[name]?.(report);
+    return executionFor(name, report, 1);
+  });
+  return assembleBatch(optionsWith(executions));
+}
+
+test("§2.3: agreeing records produce no checkRecordDifferences", () => {
+  const { batch } = recordsBatch();
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+  assert.equal(batch.comparison.checkRecordAgreement, true);
+});
+
+test("§2.3: a differing source-span digest is required even when every outcome agrees", () => {
+  const { batch, problems } = recordsBatch({
+    rust: (report) => {
+      const checks = report.checks as Array<{ witnesses: Array<Record<string, unknown>> }>;
+      const span = checks[0]?.witnesses.find((witness) => witness.type === "source-span");
+      if (span !== undefined) span.sourceDigest = "sha256:manifest-value";
+    },
+  });
+  assert.equal(batch.comparison.checkAgreement, true, "the outcomes still agree");
+  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.ok(
+    batch.comparison.checkRecordDifferences.some((line) => line.includes("witnesses[source-span]")),
+  );
+  assert.ok(problems.some((line) => line.includes("witnesses[source-span]")));
+});
+
+test("§2.3: subjectDigests are sets, so array order is not a difference", () => {
+  const twoClaims = [
+    { id: "claims/provenance.json", digest: "sha256:cl" },
+    { id: "claims/relations.json", digest: "sha256:r" },
+  ];
+  const { batch } = recordsBatch({
+    go: (report) => {
+      for (const check of report.checks as Array<{ subjectDigests: Record<string, unknown> }>) {
+        check.subjectDigests.claims = [...twoClaims];
+      }
+    },
+    python: (report) => {
+      for (const check of report.checks as Array<{ subjectDigests: Record<string, unknown> }>) {
+        check.subjectDigests.claims = [twoClaims[1], twoClaims[0]];
+      }
+    },
+    rust: (report) => {
+      for (const check of report.checks as Array<{ subjectDigests: Record<string, unknown> }>) {
+        check.subjectDigests.claims = [twoClaims[1], twoClaims[0]];
+      }
+    },
+  });
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+});
+
+test("§2.3: scope counters are exact, and a difference names the field", () => {
+  const { batch } = recordsBatch({
+    python: (report) => {
+      for (const check of report.checks as Array<{ scope: Record<string, unknown> }>) {
+        check.scope.evaluated = 0;
+      }
+    },
+  });
+  assert.ok(
+    batch.comparison.checkRecordDifferences.some((line) => line.includes("scope.evaluated")),
+  );
+});
+
+test("§2.3: the reference is not a peer — peers agreeing is enough", () => {
+  const executions = VERIFIER_ORDER.map((name) => executionFor(name, recordReport(name), 1));
+  const [first, ...rest] = executions;
+  if (first === undefined) throw new Error("expected four executions");
+  const reference = JSON.parse(first.stdout) as Record<string, unknown>;
+  for (const check of reference.checks as Array<{ subjectDigests: Record<string, unknown> }>) {
+    check.subjectDigests.package = "sha256:reference-only";
+  }
+  const { batch } = assembleBatch(
+    optionsWith([{ ...first, stdout: JSON.stringify(reference) }, ...rest]),
+  );
+  assert.equal(batch.comparison.checkRecordAgreement, true);
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+});
+
+test("§2.3: a check record missing on one side is reported, not thrown", () => {
+  const { batch } = recordsBatch({
+    rust: (report) => {
+      report.checks = [];
+    },
+  });
+  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.ok(batch.comparison.checkRecordDifferences.some((line) => line.includes("record is")));
 });
