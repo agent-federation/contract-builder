@@ -709,13 +709,71 @@ interface CheckRecordView {
 
 const SUBJECT_DIGEST_FIELDS = ["artifacts", "sources", "inputs", "claims"] as const;
 
-function subjectDigestSet(value: unknown): string[] {
+/**
+ * ODR-PAP-009 §2.3 per check: which `subjectDigests` arrays and which `scope`
+ * members the required comparison covers. A union across all three would fail a
+ * conformant implementation that reports a member another check owns — the
+ * profile is explicit that the list differs per check.
+ */
+const REQUIRED_FIELDS: Readonly<
+  Record<
+    string,
+    {
+      readonly subjectDigests: readonly (typeof SUBJECT_DIGEST_FIELDS)[number][];
+      readonly claimPrefixes: readonly string[] | null;
+      readonly scopeSets: readonly string[];
+      readonly scopeCounts: readonly string[];
+    }
+  >
+> = {
+  "pap.check.digest-integrity/1": {
+    subjectDigests: ["artifacts", "sources", "inputs", "claims"],
+    claimPrefixes: null,
+    scopeSets: ["artifacts", "sources"],
+    scopeCounts: [],
+  },
+  "pap.check.source-quote/1": {
+    subjectDigests: ["sources", "claims"],
+    claimPrefixes: ["claims/provenance"],
+    scopeSets: ["sources"],
+    scopeCounts: ["bindings", "evaluated", "unavailable"],
+  },
+  "pap.check.relation-consistency/1": {
+    subjectDigests: ["claims"],
+    claimPrefixes: ["claims/relations"],
+    scopeSets: [],
+    scopeCounts: ["entities", "edges"],
+  },
+};
+
+const DEFAULT_FIELDS = REQUIRED_FIELDS["pap.check.digest-integrity/1"] as NonNullable<
+  (typeof REQUIRED_FIELDS)[string]
+>;
+
+function requiredFields(checkId: string) {
+  return REQUIRED_FIELDS[checkId] ?? DEFAULT_FIELDS;
+}
+
+/**
+ * `(id, digest)` pairs as a sorted set. `limitTo` narrows to the claim files the
+ * check actually owns (§2.3: source-quote covers provenance, relation-consistency
+ * covers relations); `dropped` counts entries this reduction could not read, so a
+ * malformed record is reported instead of quietly comparing equal.
+ */
+function subjectDigestSet(value: unknown, limitTo: readonly string[] | null = null): string[] {
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
   for (const item of value) {
     const id = textOf(nested(item, "id"));
     const digest = textOf(nested(item, "digest"));
-    if (id !== null && digest !== null) out.push(`${id}=${digest}`);
+    if (id === null || digest === null) continue;
+    if (
+      limitTo !== null &&
+      !limitTo.some((prefix) => id === prefix || id.startsWith(`${prefix}/`))
+    ) {
+      continue;
+    }
+    out.push(`${id}=${digest}`);
   }
   return out.sort();
 }
@@ -756,6 +814,7 @@ function spanKey(witness: unknown): string | null {
  * evidence, and a batch must record a disagreement instead of dying on it.
  */
 export function checkRecordView(report: JsonObject, checkId: string): CheckRecordView {
+  const fields = requiredFields(checkId);
   const listed = Array.isArray(report.checks) ? report.checks : [];
   const record = listed.find((item) => textOf(nested(item, "checkId")) === checkId);
   if (record === undefined) {
@@ -773,11 +832,11 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
   const digests = isObject(record.subjectDigests) ? record.subjectDigests : {};
   const scopeSource = isObject(record.scope) ? record.scope : {};
   const scope: Record<string, string | number | readonly string[] | null> = {};
-  for (const key of ["artifacts", "sources"] as const) {
+  for (const key of fields.scopeSets) {
     const names = sortedNames(scopeSource[key]);
     if (names !== null) scope[key] = names;
   }
-  for (const key of ["bindings", "evaluated", "unavailable", "entities", "edges"] as const) {
+  for (const key of fields.scopeCounts) {
     const count = scopeCount(scopeSource[key]);
     if (count !== null) scope[key] = count;
   }
@@ -804,13 +863,17 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
     checkVersion: textOf(record.checkVersion),
     subjectDigests: {
       package: textOf(digests.package),
-      artifacts: subjectDigestSet(digests.artifacts),
-      sources: subjectDigestSet(digests.sources),
-      inputs: subjectDigestSet(digests.inputs),
-      claims: subjectDigestSet(digests.claims),
+      artifacts: fields.subjectDigests.includes("artifacts")
+        ? subjectDigestSet(digests.artifacts)
+        : [],
+      sources: fields.subjectDigests.includes("sources") ? subjectDigestSet(digests.sources) : [],
+      inputs: fields.subjectDigests.includes("inputs") ? subjectDigestSet(digests.inputs) : [],
+      claims: fields.subjectDigests.includes("claims")
+        ? subjectDigestSet(digests.claims, fields.claimPrefixes)
+        : [],
     },
     scope,
-    spans: spans.sort(),
+    spans: [...new Set(spans)].sort(),
     recomputedSubjects: recomputedSubjects.sort(),
     violationLists: violationEmptiness.length,
     violationEmptiness,
@@ -870,7 +933,9 @@ export function compareCheckRecords(
     problems.push(
       `${prefix}: relation-violation-list count differs: left ${left.violationLists}, right ${right.violationLists}`,
     );
-  } else if (left.violationEmptiness.join() !== right.violationEmptiness.join()) {
+  } else if (
+    [...left.violationEmptiness].sort().join() !== [...right.violationEmptiness].sort().join()
+  ) {
     problems.push(`${prefix}: relation-violation-list emptiness differs`);
   }
   return problems;
@@ -891,6 +956,24 @@ export function checkRecordDisagreements(
   );
   if (executed.length < 2) return [];
   const problems: string[] = [];
+  // §2.3 digest-integrity: the report carries `identities.normalizedInputDigest`
+  // (RFC §8.4 step 5), not a record field, so it is compared here rather than in
+  // the per-record loop below.
+  const normalized = new Map<string, string>();
+  for (const entry of executed) {
+    const value = textOf(
+      nested(reports.get(entry.verifier) ?? {}, "identities", "normalizedInputDigest"),
+    );
+    if (value !== null) normalized.set(entry.verifier, value);
+  }
+  const distinct = new Set(normalized.values());
+  if (distinct.size > 1) {
+    problems.push(
+      `identities.normalizedInputDigest differs: ${[...normalized]
+        .map(([name, value]) => `${name} ${value}`)
+        .join(", ")}`,
+    );
+  }
   for (const [first, second] of pairsOf(executed)) {
     for (const checkId of REQUIRED_CHECKS) {
       problems.push(

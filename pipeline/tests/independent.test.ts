@@ -864,11 +864,13 @@ function recordReport(
       extractedDigest: "sha256:e",
     },
   ];
+  // Each record gets its own copy: sharing one object would make a per-check
+  // mutation leak into the other two and hide exactly what these tests assert.
   report.checks = REQUIRED_CHECKS.map((checkId) => ({
     checkId,
     checkVersion: "1",
-    subjectDigests,
-    scope,
+    subjectDigests: structuredClone(subjectDigests),
+    scope: structuredClone(scope),
     checker: { id: "pap.verifier.x", version: "0.1.0", implementationDigest: "sha256:x" },
     outcome: "FAIL",
     witnesses,
@@ -971,4 +973,70 @@ test("§2.3: a check record missing on one side is reported, not thrown", () => 
   });
   assert.equal(batch.comparison.checkRecordAgreement, false);
   assert.ok(batch.comparison.checkRecordDifferences.some((line) => line.includes("record is")));
+});
+
+test("§2.3: scope members are compared per check, not as a union", () => {
+  // A digest-integrity record carries artifacts/sources; only those are compared
+  // there. A peer adding a source-quote member must not become a required failure.
+  const { batch } = recordsBatch({
+    python: (report) => {
+      for (const check of report.checks as Array<{
+        checkId: string;
+        scope: Record<string, unknown>;
+      }>) {
+        if (check.checkId === "pap.check.digest-integrity/1") check.scope.bindings = 9;
+      }
+    },
+  });
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+});
+
+test("§2.3: claims are limited to the claim file the check owns", () => {
+  const { batch } = recordsBatch({
+    python: (report) => {
+      for (const check of report.checks as Array<{
+        checkId: string;
+        subjectDigests: { claims: unknown[] };
+      }>) {
+        if (check.checkId === "pap.check.source-quote/1") {
+          check.subjectDigests.claims = [
+            { id: "claims/provenance.json", digest: "sha256:cl" },
+            { id: "claims/relations.json", digest: "sha256:r" },
+          ];
+        }
+      }
+    },
+  });
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+});
+
+test("§2.3: identities.normalizedInputDigest is a required comparison", () => {
+  const executions = VERIFIER_ORDER.map((name) => {
+    const report = recordReport(name);
+    (report.identities as Record<string, unknown>).normalizedInputDigest = "sha256:same";
+    if (name === "rust") {
+      (report.identities as Record<string, unknown>).normalizedInputDigest = "sha256:different";
+    }
+    return executionFor(name, report, 1);
+  });
+  const { batch, problems } = assembleBatch(optionsWith(executions));
+  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.ok(
+    batch.comparison.checkRecordDifferences.some((line) =>
+      line.includes("identities.normalizedInputDigest"),
+    ),
+  );
+  assert.ok(problems.some((line) => line.includes("normalizedInputDigest")));
+});
+
+test("§2.3: a duplicated span is a set, not a multiset", () => {
+  const { batch } = recordsBatch({
+    python: (report) => {
+      for (const check of report.checks as Array<{ witnesses: unknown[] }>) {
+        const first = check.witnesses[0];
+        if (first !== undefined) check.witnesses = [first, first];
+      }
+    },
+  });
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
 });
