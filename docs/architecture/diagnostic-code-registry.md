@@ -179,3 +179,5 @@ disappears.
 | `pap.verifier.python` | Verifier identity | Identity of the independent Python verifier. |
 | `pap.verifier.reference` | Verifier identity | Identity of the reference TypeScript verifier. |
 | `pap.verifier.rust` | Verifier identity | Identity of the independent Rust verifier. |
+| `pap.verifier.independent-py` | Verifier identity | Identity of the independent Python Phase 2b verifier (pinned in `pipeline/independent.ts`). |
+| `pap.verifier.rs-p2b` | Verifier identity | Identity of the independent Rust Phase 2b verifier (pinned in `pipeline/independent.ts`). |

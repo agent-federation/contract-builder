@@ -98,6 +98,12 @@ export interface IndependentPin {
   readonly tarball: string;
   readonly tarballSha256: string;
   readonly build: string;
+  /**
+   * Directory inside the extracted archive the build and the run happen in:
+   * the Phase 2a archives put the module at their root, the Phase 2b ones nest
+   * it, so the root belongs to the pin rather than to a guess.
+   */
+  readonly sourceSubdir?: string;
 }
 
 /**
@@ -144,6 +150,59 @@ export const INDEPENDENT_PINS: readonly IndependentPin[] = [
       "https://github.com/agent-federation/contract-builder-independent-py-v2/archive/58f368cd9b46d88e20e6cd26f9169c65a807fc4b.tar.gz",
     tarballSha256: "ad1d3326aec39edc255d1fbdd71e39a116454d9a6fd56302d9a7abb756522140",
     build: "none (Python standard library; run from the extracted tree)",
+  },
+];
+
+/**
+ * Pins for the **Phase 2b** independent set (ODR-PAP-007 T1): the repaired
+ * branches that evaluate the three required checks. The audit history is in
+ * `docs/architecture/phase-2b-evidence.md` §4.2; the values below are that
+ * record's, re-checked by this script on every run — the archive hash catches a
+ * moved branch, and a binary whose `--print-identity` disagrees with
+ * `implementationDigest` fails the batch as a pin mismatch.
+ */
+export const INDEPENDENT_PINS_PHASE2B: readonly IndependentPin[] = [
+  {
+    name: "rust",
+    id: "pap.verifier.rs-p2b",
+    version: "0.1.0",
+    implementationDigest: "sha256:db1bf70194780395d28dac34a7d7e497cbf3739f8355b51ebed541a4cc6f82f7",
+    repository: "agent-federation/contract-builder-independent-rs-p2b",
+    tag: "pap-rs-p2b-005",
+    commit: "f97b37ae657502903ffef8b4e219d89072a9db92",
+    tarball:
+      "https://github.com/agent-federation/contract-builder-independent-rs-p2b/archive/f97b37ae657502903ffef8b4e219d89072a9db92.tar.gz",
+    tarballSha256: "420d5da5c0bc39421299b0f9bb7d8b971f5953e89204affba26e1b147f883f41",
+    build: "cargo build --release --offline",
+    sourceSubdir: "verifier",
+  },
+  {
+    name: "go",
+    id: "pap.verifier.go",
+    version: "0.1.0",
+    implementationDigest: "sha256:029d237e2c2302c786b7977ed3572d3cd500006ce4eeec2a22669abdba9cd593",
+    repository: "agent-federation/contract-builder-independent-go-p2b",
+    tag: "pap-go-p2b-006",
+    commit: "03a98d2ca1efd9d1a7231634a6ae1238a9055f05",
+    tarball:
+      "https://github.com/agent-federation/contract-builder-independent-go-p2b/archive/03a98d2ca1efd9d1a7231634a6ae1238a9055f05.tar.gz",
+    tarballSha256: "22c441a0b167f0e7a1432c46b706856961b7c5d035f5f1915280ff04fad9077d",
+    build: "go build -o pap ./cmd/pap",
+    sourceSubdir: "impl",
+  },
+  {
+    name: "python",
+    id: "pap.verifier.independent-py",
+    version: "0.1.0",
+    implementationDigest: "sha256:3c37bca4df23cd59c8d5b05eb0da922f71ca5d6e4128b9ddd68534cd8eccdece",
+    repository: "agent-federation/contract-builder-independent-py-p2b",
+    tag: "pap-py-p2b-005",
+    commit: "f44b3b356745c2d3c0e720bad03b6b38cebb7c0a",
+    tarball:
+      "https://github.com/agent-federation/contract-builder-independent-py-p2b/archive/f44b3b356745c2d3c0e720bad03b6b38cebb7c0a.tar.gz",
+    tarballSha256: "982f8fdac95be325f48a3fed040d4470260662d8369912f63379982a981b0ab9",
+    build: "none (Python standard library; run from the extracted tree)",
+    sourceSubdir: ".",
   },
 ];
 
@@ -987,6 +1046,15 @@ async function readBytes(file: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(file));
 }
 
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    const found = await lstat(file);
+    return found.isFile();
+  } catch {
+    return false;
+  }
+}
+
 async function sha256File(file: string): Promise<string> {
   return sha256Hex(await readBytes(file));
 }
@@ -1278,8 +1346,10 @@ async function prepareIndependent(
   await mkdir(tempRoot, { recursive: true });
 
   const archive = await fetchArchive(pin, tarballDir);
-  const sourceDir = path.join(buildRoot, pin.name);
-  await extractArchive(archive, sourceDir);
+  const extractedDir = path.join(buildRoot, pin.name);
+  await extractArchive(archive, extractedDir);
+  const sourceDir =
+    pin.sourceSubdir === undefined ? extractedDir : path.join(extractedDir, pin.sourceSubdir);
 
   if (pin.name === "rust") {
     const cargoHome = path.join(cacheRoot, "cargo-home");
@@ -1334,12 +1404,22 @@ async function prepareIndependent(
     };
   }
 
-  // Python: standard library only; run from the extracted tree.
+  // Python: standard library only; run from the extracted tree. The Phase 2a
+  // archive exposes a module, the Phase 2b one ships a `pap-verify` launcher.
+  const launcher = path.join(sourceDir, "pap-verify");
+  if (await fileExists(launcher)) {
+    return {
+      command: "python3",
+      args: [launcher],
+      cwd: sourceDir,
+      env: { PYTHONPATH: sourceDir, TMPDIR: tempRoot },
+    };
+  }
   return {
     command: "python3",
     args: ["-m", "pap_verifier"],
     cwd: sourceDir,
-    env: { PYTHONPATH: ".", TMPDIR: tempRoot },
+    env: { PYTHONPATH: sourceDir, TMPDIR: tempRoot },
   };
 }
 
