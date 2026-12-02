@@ -208,6 +208,24 @@ source roots above: `bun test tests/docs-freshness.test.ts`.
   without re-running the independent pre-review against the new head (the delta
   pre-review) and recording it in the pull request. Rewrite history only when
   the review requires it.
+## Maintainer role and decisions
+
+The session owner is the **maintainer of every repository in the `agent-federation`
+organisation** the work touches: `contract-builder`, `blind-lab`, and the
+`contract-builder-independent-*` implementation repositories. That means:
+
+- a question about **how the profile or the RFC reads** is not forwarded to a third
+  party as a procedural question. The maintainer decides, records the decision where the
+  artefact lives, and carries that decision into the follow-up work;
+- a **conformance-profile decision** belongs in the ODR that owns the profile
+  ([ODR-PAP-009](docs/decisions/ODR-PAP-009-phase-2b-conformance-profile.md)), not in a
+  chat reply or a pull-request comment, so the next session inherits it;
+- when evidence from another repository contradicts such a decision, the decision is
+  revisited there with a date, not silently overridden;
+- the maintainer **does not merge through an agent**: CI, the Code Owner review and the
+  human merge stay the gates (`docs/decisions/ODR-PROC-001`), and agent-authored pull
+  requests are merged by the maintainer personally.
+
 - This project is also worked on by an automated agent (GitHub account
   `it-start`). An agent never merges and never enables auto-merge; a human
   merges every pull request. Agent-authored pull requests pass the same gates as

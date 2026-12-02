@@ -137,6 +137,28 @@ state C6 records today for the Phase 2a set.
 An accepted batch is evidence for T1; it does not close Gate 2, does not publish a verifier and
 promotes no CORE-000 claim to `independently_verified`.
 
+### 2.7 What §2.6 compares, and what it does not (decided 2026-12-03)
+
+§2.6 accepts a batch on **agreement between the independent implementations** over the profiles of
+§2.1. The reference verifier is **not a participant** in that comparison: it produced the case
+expectations that every implementation is already measured against under `checkOutcomes`, and making
+it a third party would turn conformance into "matches our implementation", which is the opposite of
+what an independent check is for. A disagreement between two implementations fails the batch; an
+implementation that agrees with its peers and differs from the reference is a finding for the
+evidence record, not an acceptance failure.
+
+This is a decision, not a reading of the existing text: the blind-lab batch asked exactly this
+question after three implementations agreed with each other and diverged from the reference on one
+field, and the answer needs to be recorded where the profile lives.
+
+**Consequence for `subjectDigests`.** The field carries one digest per subject and no declared /
+computed pair, unlike the `recomputed-digest` witness (RFC §8.3). The profile therefore compares it
+as a set (§2.3) and does not decide which of the two readings an implementation must use. The
+readings are recorded in §3 as A8, with the maintainer's position: the recomputed identity (RFC
+§5, "recomputed by the verifier") is the reading the RFC supports, and the field should be pinned
+in the RFC rather than settled by a repair. Until that amendment lands, a batch that agrees across
+implementations is accepted under §2.6 even if every implementation reports the declared value.
+
 ## 3. Ambiguities found while preparing the case set (reference-only today)
 
 These are recorded for the RFC, not decided here. Each is either excluded from the compared set
@@ -151,6 +173,7 @@ These are recorded for the RFC, not decided here. Each is either excluded from t
 | A5 | RFC §4.9, §11.4 | the strict-JSON member set an implementation must reject is specified for the manifest; for a check record with an unknown member the outcome is `checks[]` schema failure, which implementations may report as `FAIL` or refuse to emit. | the 2b set contains no schema-invalid check records |
 | A6 | RFC §6.9, §7.7 | a limitation is required for every non-positive required dimension. For a `NOT_EVALUATED` *check* the RFC names the diagnostic `pap.check.not-evaluated` and the reference emits it in both `diagnostics[]` and `limitations[]`, but the RFC does not say the limitation list must mirror the diagnostic; an implementation may put the reason in one place and not the other and still explain the status. | Phase 2b compares check outcomes, not the `diagnostics[]`/`limitations[]` arrays; the corpus's own `diagnosticCodes`/`limitationCodes` stay the normative statement |
 | A7 | RFC §8.2 / §5.2 vs Appendix D.5 | `pap.artifact.v1`, `pap.source.raw.v1` and `pap.claims.v1` hash raw bytes, and `pap.quote.v1` hashes the extracted span, but neither §8.2 nor D.5 says which digest an **input** witness must show: the manifest value (`pap.input.file.v1`) or a recomputation over the same bytes. The reference reports manifest digest as `declared` and the `pap.input.file.v1` recomputation as `computed` (verified on F04). | input witnesses are compared on `(subject.kind, subject.id)` only; `declared`/`computed` are advisory (§2.3) |
+| A8 | RFC §8.2 vs §8.3 | `subjectDigests` carries one digest per subject, while the `recomputed-digest` witness carries a `declared`/`computed` pair. On the cases where the two differ — which is what `digest-integrity` exists to detect — the one field must choose, and RFC §8.2 does not say which: "the identities from §5" points at the recomputed value (§5 says "recomputed by the verifier"), but the word `computed` never appears. | compared as a set (§2.3); §2.7 records the maintainer position (recomputed) and defers the decision to an RFC amendment; a batch accepted under §2.6 is not blocked by it |
 
 ## 4. Deliverables owned by #333
 
@@ -164,7 +187,8 @@ These are recorded for the RFC, not decided here. Each is either excluded from t
 ## 5. Non-goals
 
 - No change to the reference verifier, its schemas, diagnostics, verdict model or corpus.
-- No RFC amendment: the seven ambiguities in §3 are recorded, not resolved.
+- No RFC amendment: the eight ambiguities in §3 are recorded, not resolved; A8 names the one
+  amendment the maintainers agree is needed (pin what `subjectDigests` carries).
 - No Phase 2c/2d, Tier B, Gate 2 or RFC §9.1 conformance claim.
 
 ## 6. Owner approval
