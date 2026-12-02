@@ -791,6 +791,13 @@ test("Phase 2b pins name their internal build root and are distinct from the Pha
       pin.tarball.includes(`/${pin.repository}/`),
       `${pin.name}: the tarball URL must name the pinned repository`,
     );
+    // `go build .` fails in a nested module whose main package is not at the
+    // module root, so the pin must say where to build.
+    if (pin.name === "go") {
+      assert.equal(pin.buildTarget, "./cmd/pap", "the Phase 2b go main package is nested");
+    } else {
+      assert.equal(pin.buildTarget, undefined, `${pin.name}: no build target is needed`);
+    }
     // The Go verifier id is the same identifier in both phases by construction;
     // the commit and the digest are what must differ.
     assert.ok(

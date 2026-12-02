@@ -104,6 +104,12 @@ export interface IndependentPin {
    * it, so the root belongs to the pin rather than to a guess.
    */
   readonly sourceSubdir?: string;
+  /**
+   * Package path passed to the build inside `sourceSubdir`. Defaults to `.`,
+   * which is right for a root module; a nested layout (`impl/cmd/pap`) needs
+   * the path, because `go build .` there fails with "no Go files".
+   */
+  readonly buildTarget?: string;
 }
 
 /**
@@ -189,6 +195,7 @@ export const INDEPENDENT_PINS_PHASE2B: readonly IndependentPin[] = [
     tarballSha256: "22c441a0b167f0e7a1432c46b706856961b7c5d035f5f1915280ff04fad9077d",
     build: "go build -o pap ./cmd/pap",
     sourceSubdir: "impl",
+    buildTarget: "./cmd/pap",
   },
   {
     name: "python",
@@ -1046,12 +1053,16 @@ async function readBytes(file: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(file));
 }
 
+/**
+ * True when `file` resolves to a regular file. `stat` follows symlinks, so a
+ * launcher shipped as a link is used, while a dangling link or a link to a
+ * directory is not — the case that would otherwise fail later with an opaque
+ * import error.
+ */
 async function fileExists(file: string): Promise<boolean> {
   try {
-    const found = await lstat(file);
-    // A launcher shipped as a relative symlink is still a launcher; `isFile()`
-    // alone would silently drop us to the module fallback.
-    return found.isFile() || found.isSymbolicLink();
+    const found = await stat(file);
+    return found.isFile();
   } catch {
     return false;
   }
@@ -1384,7 +1395,7 @@ async function prepareIndependent(
     const binary = path.join(buildRoot, "pap-go");
     // Hermetic: no toolchain switching and no module/toolchain download. The
     // pinned go.mod requires a Go >= 1.24.13; the CI runner has one.
-    const outcome = await runCommand("go", ["build", "-o", binary, "."], {
+    const outcome = await runCommand("go", ["build", "-o", binary, pin.buildTarget ?? "."], {
       cwd: sourceDir,
       env: {
         GOCACHE: gocache,
