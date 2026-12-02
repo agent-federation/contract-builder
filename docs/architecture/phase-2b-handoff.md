@@ -14,7 +14,7 @@ each of the three blind-lab implementations must **run the checks and report an 
 so that the reference and the three implementations can be compared check by check.
 
 Today the C6 batch records reference `PASS` and every independent implementation `UNSUPPORTED`
-(exit 4) for all three checks ([`pipeline-evidence.md`](../architecture/pipeline-evidence.md) §4).
+(exit 4) for all three checks ([`pipeline-evidence.md`](./pipeline-evidence.md) §4).
 That is the state T1 exists to change.
 
 ## 2. Read from the repository, not from the reference
