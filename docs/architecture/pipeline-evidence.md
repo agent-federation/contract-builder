@@ -4,6 +4,10 @@
 end-to-end SDLC pipeline stream C ([#170](https://github.com/agent-federation/contract-builder/issues/170)). This is the
 required comparison record, not a certification, a gate decision or a claim of semantic truth.
 
+**Phase 2b batch:** the three required checks were independently implemented after this record, and their comparison
+is recorded separately in [`phase-2b-evidence.md`](phase-2b-evidence.md) (#333 / ODR-PAP-007 T1). This record stays
+the Phase 2a comparison it was made for; its `UNSUPPORTED` outcomes are not superseded by the newer batch.
+
 ## 1. Run provenance
 
 | Field | Value |

@@ -34,6 +34,8 @@ The decision stays in force until all three hold. If any one changes, or a maint
 
 **Reading T1.** #270's parenthetical names the Gate-3 set and the C6 record as the evidence for Phase 2b/2c stability. Both exist, but the C6 record is Phase 2a only and the independent implementations report the three required checks `UNSUPPORTED`; this record therefore treats T1 as not met until the evidence covers those check outcomes. A maintainer who intends the existing Phase 2a evidence to satisfy T1 can record that as a new dated decision.
 
+**T1 status at 2026-12-02 (#333).** A Phase 2b batch now exists: three independent implementations evaluate all three required checks on the 17-case set with no `UNSUPPORTED`, and every verdict agrees with the oracle. It is **not accepted** under ODR-PAP-009 §2.6 — two required `checkRecords` comparisons disagree, both on the rust implementation — so T1 remains **not met**. The batch, the method and the findings are recorded in [`phase-2b-evidence.md`](../architecture/phase-2b-evidence.md). Closing T1 needs either a fresh blind batch whose brief states the three evidence-table rules, or an explicitly labelled audit-guided repair; that choice is the maintainer's.
+
 ## 4. What the deferral relies on today
 
 The in-repo arrangement is acceptable only because these boundary guarantees are enforced or evidenced now:
