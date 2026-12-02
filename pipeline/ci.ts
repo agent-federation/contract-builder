@@ -67,9 +67,9 @@ async function readJsonFile(file: string): Promise<JsonObject> {
 
 /**
  * Assert the report is a clean PASS and return its verifier-reported package
- * identity. A diagnostic or limitation is unexpected for the CORE-000 package;
- * the gate only rejects a known limit stop, so this makes every other
- * diagnostic fail closed too.
+ * identity. A diagnostic or limitation is unexpected for the CORE-000 package.
+ * Since ODR-PIP-001 the gate rejects them too, so the package chain and this
+ * helper now fail on the same reports.
  */
 function assertCleanPass(report: JsonObject, label: string): string {
   if (report.verdict !== "PASS") {

@@ -43,9 +43,12 @@ stop is `NOT_ACCEPTED`, with a reason naming the offending entries.**
 - A `pap.package.limit-exceeded` entry keeps its existing reason
   (`report records limit-stopped scope (pap.package.limit-exceeded)`); the new reason does not
   duplicate it, so one stop produces one reason.
-- The rule is about the report, not the severity: a warning and an error are treated alike,
-  because a `PASS` report that carries either has left something beyond the required set
+- The rule is about the report's contents, not the severity: a warning and an error are treated
+  alike, because a `PASS` report that carries either has left something beyond the required set
   unevaluated or unaddressed.
+- The rule applies to every report, not only to a `PASS` one: a non-`PASS` report already fails
+  with its own verdict reason, and naming the offending entries next to it is accurate, not
+  misleading.
 - Rejected: **A** (keep the behaviour, leave the two consumers disagreeing) and **C** (an explicit
   allow-list of tolerated codes — more policy surface than this pipeline needs while no tolerated
   code exists).

@@ -697,7 +697,8 @@ function evaluateNegativeStates(report: ReportView, reasons: Set<string>): void 
   // D5a as recorded in ODR-PIP-001: a PASS report that still carries a
   // diagnostic or limitation beyond a limit stop is not accepted, and the
   // decision names the offending codes. The verifier keeps its own verdict;
-  // this rule is the acceptor's, not a verdict change.
+  // this rule is the acceptor's, not a verdict change. A report with an
+  // additional error is still rejected, by the verdict reason and this one.
   const unrelated = [
     ...new Set(
       entries
