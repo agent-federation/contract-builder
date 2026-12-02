@@ -2,10 +2,12 @@
 
 **Status:** evidence record for [issue #333](https://github.com/agent-federation/contract-builder/issues/333) —
 T1 of [ODR-PAP-007](../decisions/ODR-PAP-007-pap-verifier-packaging.md). It is a comparison record, not a certification, a gate
-decision or a claim of semantic truth. **The batch is not accepted** under
-[ODR-PAP-009](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md) §2.6: two required comparisons do not agree, both on
-the rust implementation (§5).
-**Date:** 2026-12-02 (UTC). **Compared against:** `contract-builder` `d04c21e`.
+decision or a claim of semantic truth. **The batch is accepted** under
+[ODR-PAP-009](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md) §2.6 as repaired on 2026-12-03: the three
+implementations agree on every required comparison between themselves (§2.7), each agrees with the oracle on all 17
+verdicts, and every record is identity-consistent. The repair is **audit-guided**, not blind, and one RFC-level
+divergence remains as a recorded finding (§4.4, A8), not an acceptance failure.
+**Date:** 2026-12-03 (UTC). **Compared against:** `contract-builder` `8e44774`.
 **Related:** the Phase 2a record [`pipeline-evidence.md`](pipeline-evidence.md) (C6, #216); the case set
 [`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json); the blind-lab handoff
 [`audit/phase-2b/handoff-to-contract-builder.md`](https://github.com/agent-federation/blind-lab/blob/main/audit/phase-2b/handoff-to-contract-builder.md).
@@ -50,7 +52,7 @@ report for any required check on any case.
 
 ## 3. Case matrix — verdict against the oracle
 
-‡ = the verdict agrees but a required §2.3 field does not (see §5). `full:false` is the implementation's own
+‡ = the verdict agrees but a required §2.3 field does not (see §4.4). `full:false` is the implementation's own
 `coverage.full` (the oracle's coverage is not part of the `checkOutcomes` profile).
 
 | case | expect | go | python | rust |
@@ -149,7 +151,7 @@ This is an evidence-surface gap for Phase 2c/2d, not a Phase 2b failure.
   keeps both states.
 - It does **not** close Gate 2, publish a verifier or promote any CORE-000 claim to `independently_verified`.
 - The identity documents *were* recomputed here on the repaired branches: each binary was rebuilt and its
-  `--print-identity` compared with `CHECKER_IDENTITY.md` and with the `verifier` block of all 17 reports (§5.3).
+  `--print-identity` compared with `CHECKER_IDENTITY.md` and with the `verifier` block of all 17 reports (§4.3).
   The single-blame history of `reports/` being stale is why the check is three-way.
 
 ### Comparability caveats (carried from the handoff)
