@@ -2217,6 +2217,22 @@ ship the verifier as a subcommand of its own CLI.
 > The requirements above remain normative and unchanged. This is a recorded non-conformance with
 > this section, not a conforming distribution; Gate 2 remains open.
 
+> **Implementation status (2026-12-03).** The physical split has landed:
+> [ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) (APPROVED
+> 2026-12-03) §2.3 chose "split first", and the verifier now lives at
+> [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier) with its
+> history preserved and its CLI surface, report schema and exit-code contract unchanged
+> ([#346](https://github.com/agent-federation/contract-builder/issues/346)). Requirements 1, 3 and
+> 5 remain **unmet**: there is no pinned artifact, no published SHA-256 checksum, no offline
+> install path and no published `pap` on `PATH`, because the T2 release model
+> ([#222](https://github.com/agent-federation/contract-builder/issues/222)) has not been built
+> and no release is authorized beyond the maintainer's own action (ODR-PAP-010 §3). Requirement 2
+> is met in structure: the verifier has no producer, service or runtime dependency, and the new
+> repository enforces that with its own import-boundary test. Requirement 4 (offline operation)
+> holds for a checkout run and is evidenced by the producer-free sentinel case. This section
+> therefore remains a **recorded non-conformance**, narrowed from "not a separate project" to
+> "separate project, no published distribution"; Gate 2 remains open.
+
 ### 9.2 Command surface, options, `--version`, `--help`
 
 ```text

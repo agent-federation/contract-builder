@@ -105,6 +105,23 @@ satisfy the first trigger and does not change H2 (`NOT_TESTED`) or H3
 (`EXECUTED / UNSUPPORTED`); no row moves to `independently_verified`. See
 [pap/README.md](../../pap/README.md) for the boundary guarantees and residual risks.
 
+**Snapshot update for the PAP verifier split (ODR-PAP-010, #346).**
+[ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) is APPROVED
+(2026-12-03) and authorizes the physical split (§2.3 "split first", §3 item 1). The verifier now
+lives at
+[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier), with the
+`pap/` file history preserved and the product tree carried over unchanged. The split moves the
+product and its gates; it changes no verifier behaviour, no schema, no fixture and no case set,
+so nothing in this matrix's engine rows changes and **no capability is re-audited here**.
+Row X6 now records the split as landed with the release still pending. The in-repo `pap/` tree
+stays in place and keeps its boundary and tests as the documented compatibility wrapper; it is
+removed by a separate pull request once the removal conditions in ODR-PAP-007 §6.6 hold — a
+re-run of the byte-for-byte parity check at the removal head, the new repository's CI and branch
+protection in place, and maintainer confirmation. The `bun run pap` development wrapper stays
+until that removal, so no consumer loses its entry point in this change. Gate 2 and RFC §9.1
+conformance stay **open**: the split is a precondition for the T2 release model, not a release.
+H2 remains `NOT_TESTED` and H3 remains `EXECUTED / UNSUPPORTED`.
+
 **Engine-contract snapshot.** `docs/architecture/engine-public-contract.md` has SHA-256
 `55448ab6559e535b828d299261f00cf7d713b8709b2f3ed261a67993b6c34dd0` over its LF-normalized
 bytes; `tests/docs-freshness.test.ts` fails when the contract changes without updating this
@@ -299,7 +316,7 @@ carries it.
 | X3b | S1 ephemeral workspace copy and undeclared-write detection: profile/source inputs are copied rather than symlinked into the checkout; workspace snapshot detects undeclared writes | `accepted` | `implemented` | `tested` | `—` | S1 boundary approved in [#72](https://github.com/agent-federation/contract-builder/issues/72#issuecomment-6579841746); implementation [contracts/core000/run.ts](../../contracts/core000/run.ts); regression assertions [tests/core000.test.ts](../../tests/core000.test.ts); [maintainer review #5739321136](https://github.com/agent-federation/contract-builder/pull/77#pullrequestreview-5739321136) independently reviewed these bounded implementation behaviors (real copies, no-symlink condition, whole-workspace write detection and regression test). This is maintainer code review, not independent verification under this matrix's verification axis, not H3, sandboxing or a second verifier implementation. |
 | X4 | Declared runtime matrix (Node 20+ library, Bun development/CI) | `proposed` | `—` | `—` | `—` | D19 `proposed` (contract [§18](engine-public-contract.md)); CI runs Bun only ([ci.yml](../../.github/workflows/ci.yml)) |
 | X5 | Remaining M2–M5 milestones (public API, three-axis diagnostics, code namespacing, rule primitives, multi-source, review dimensions, provenance hardening, packaging, self-hosting) | `deferred` | `—` | `—` | `—` | Plan [§17](m1-implementation-plan.md) "Deferred capabilities"; each has its own row above where material |
-| X6 | PAP verifier as a separate project and release (RFC §9.1: own repository, maintainers, release cadence and licence; pinned per-platform artifact with a published SHA-256 checksum and offline install/verify; `pap` on `PATH`) | `deferred` | `—` | `—` | `—` | D8; [ODR-PAP-007](../decisions/ODR-PAP-007-pap-verifier-packaging.md) records the decision, the three trigger conditions, the enforced in-repo boundary and the migration outline; the C6 evidence and H2/H3 status are in the snapshot update above; Gate 2 remains open |
+| X6 | PAP verifier as a separate project and release (RFC §9.1: own repository, maintainers, release cadence and licence; pinned per-platform artifact with a published SHA-256 checksum and offline install/verify; `pap` on `PATH`) | `accepted` | `partial` | `tested` | `—` | **Project separated** (2026-12-03, [#346](https://github.com/agent-federation/contract-builder/issues/346)): [ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) §2.3 authorizes the split; the verifier now lives at [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier) with its history preserved, unchanged CLI surface, report schema and exit-code contract, proven by a byte-identical run of all 87 `pap/fixtures/pap-v0.1/cases.json` cases against the in-repo implementation (recorded on [#346](https://github.com/agent-federation/contract-builder/issues/346) and in [PR #348](https://github.com/agent-federation/contract-builder/pull/348)) **Release not delivered**: no pinned artifact, published checksum, offline install or independent release cadence exists yet, so RFC §9.1 stays unmet and Gate 2 stays open. The published-artifact work is T2 ([#222](https://github.com/agent-federation/contract-builder/issues/222), [#347](https://github.com/agent-federation/contract-builder/issues/347)); the `pap/` removal and the `bun run pap` wrapper retirement follow ODR-PAP-007 §6.6. The C6 evidence and H2/H3 status are in the snapshot update above |
 
 ---
 

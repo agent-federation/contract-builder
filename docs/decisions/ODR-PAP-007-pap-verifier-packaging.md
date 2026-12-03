@@ -73,6 +73,52 @@ These are code, test and review guarantees, not an operating-system sandbox or a
 6. **Update the canonical text and status.** Update RFC §9.1 packaging/distribution text and the §13.7 publication rules, close Gate 2 in #43, update this ODR and the PAP README/status records, and retire or keep a documented compatibility wrapper for `bun run pap` / the root bin after a stated transition.
 7. **Authorization checkpoint.** The first public release still requires the maintainer authorization in T3; the split does not complete the stream-D or Gate 2 work by itself.
 
+### 6.6 Status of the migration (2026-12-03)
+
+**Supersession note.** §3 says the split starts only when **all three** triggers hold, and T2 (a
+publishable release model) is still unmet. The split nonetheless proceeded under a later, dated
+maintainer decision: [ODR-PAP-010](ODR-PAP-010-t3-split-and-release-authorization.md) (APPROVED
+2026-12-03) §2.3 chose "split first" — the verifier is extracted and **then** the T2 build model
+and the first release are produced in the new repository. ODR-PAP-010 §3 item 1 authorizes exactly
+that split. For this one question the later record supersedes §3's all-three precondition; §3
+continues to govern the *release*, which still needs T2 and the T3 release action. Without this
+note, §3 read on its own would make a split that has in fact been authorized look unauthorized.
+
+Steps 1 and 2 are **done**, step 3 is **authorized but not built**, steps 4–6 are **pending**, and
+step 7's checkpoint stays unmet for the release itself.
+
+- **Step 1 (freeze).** T1 is met ([§3](#3-trigger-conditions-to-revisit-all-must-hold)); the
+  verifier head `cc187cb:pap` (tree `90f9dd3`) is the split baseline.
+- **Step 2 (extract).** [ODR-PAP-010](ODR-PAP-010-t3-split-and-release-authorization.md) §2.3
+  authorized the split on 2026-12-03, and it landed as
+  [#346](https://github.com/agent-federation/contract-builder/issues/346): the tree moved to
+  [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier) with its
+  file history preserved and the product paths unchanged. The CLI surface, report schema and
+  exit-code contract are proven unchanged by a byte-identical run of all 87
+  `pap/fixtures/pap-v0.1/cases.json` cases against the in-repo implementation; the producer
+  remains a non-dependency, enforced there by a ported import-boundary test.
+- **Step 3 (release channel).** Authorized by ODR-PAP-010 §2.1/§2.2/§2.5 (npm
+  `@agent-federation/pap-verifier`, GitHub Releases, `pap-vX.Y.Z`, Node-compatible `dist/`).
+  **Not built**: no artifact, checksum, offline install path or reproducible-build evidence
+  exists. `implementationDigest` is still the hand-maintained constant (§5.3). Tracked by
+  [#222](https://github.com/agent-federation/contract-builder/issues/222) and
+  [#347](https://github.com/agent-federation/contract-builder/issues/347).
+
+**Wrapper decision for `bun run pap` (this is the "documented compatibility wrapper" step 6 asks
+for).** The root `package.json` scripts `pap` and `pap:test`, the `pap` bin and the `pap/` tree
+**stay in place as a compatibility wrapper** while the split settles. The wrapper is retired, and
+this directory removed, by a separate pull request **not before 2027-01-15**. That date is the
+earliest removal, not a deadline: removal is also conditional on (a) the new repository's CI green
+on `main` with branch protection applied, (b) a re-run of the byte-for-byte parity check against
+the new repository at the removal head, and (c) the maintainer confirming the parallel run. If
+any condition is unmet on that date, the wrapper stays and the date is re-stated by a new dated
+update to this section, not silently extended.
+
+The reason for a transition window rather than an immediate removal: `bun run pap` is the entry
+point the pipeline jobs, the C6 batch and any consumer checkout use today, and the new
+repository cannot yet be installed from a release (step 3), so removing the in-repo copy before
+that would leave no working path to the verifier from this repository.
+
 ## 7. Consequences and non-goals
 
 - This record is documentation only: it changes no verifier behavior, schema, fixture, test, case set, spec, profile, contract or generated artifact.
