@@ -423,7 +423,12 @@ interface ReportValidators {
 let validatorsPromise: Promise<ReportValidators> | null = null;
 let loadedValidators: ReportValidators | null = null;
 
-/** Compile the Appendix C and D.5 schemas once per process. */
+/**
+ * Compile the Appendix C and D.5 schemas once per process. A failure is not
+ * cached: one transient read error would otherwise poison every later batch in
+ * the process with the same rejection, which reads like a schema problem and is
+ * not one.
+ */
 function loadReportValidators(): Promise<ReportValidators> {
   validatorsPromise ??= (async () => {
     const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
@@ -440,7 +445,10 @@ function loadReportValidators(): Promise<ReportValidators> {
     }
     loadedValidators = { report, checkRecord };
     return loadedValidators;
-  })();
+  })().catch((error: unknown) => {
+    validatorsPromise = null;
+    throw error;
+  });
   return validatorsPromise;
 }
 
@@ -1083,6 +1091,15 @@ export function checkRecordDisagreements(
   );
   if (executed.length < 2) return [];
   const problems: string[] = [];
+  // Records a verifier emitted beyond the required set are still evidence: two
+  // implementations disagreeing on one of them must not agree silently just
+  // because the profile's §2.3 table only names the three required checks.
+  const checkIds = new Set<string>(REQUIRED_CHECKS);
+  for (const entry of executed) {
+    for (const checkId of Object.keys(entry.checks)) {
+      if (checkId !== "ABSENT") checkIds.add(checkId);
+    }
+  }
   // §2.3 digest-integrity: the report carries `identities.normalizedInputDigest`
   // (RFC §8.4 step 5), not a record field, so it is compared here rather than in
   // the per-record loop below.
@@ -1102,7 +1119,7 @@ export function checkRecordDisagreements(
     );
   }
   for (const [first, second] of pairsOf(executed)) {
-    for (const checkId of REQUIRED_CHECKS) {
+    for (const checkId of checkIds) {
       problems.push(
         ...compareCheckRecords(
           `${first.verifier} vs ${second.verifier}`,
