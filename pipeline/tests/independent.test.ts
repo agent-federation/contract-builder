@@ -1453,3 +1453,31 @@ test("§2.5: a record outside the required set is a gap, not a disagreement", as
     batch.comparison.checkRecordGaps.join("\n"),
   );
 });
+
+test("§2.5: peers emitting the same extension record with different content are recorded", async () => {
+  // Both peers emit `pap.check.extension/1`, so it is not a gap — but their
+  // records differ, and §2.5 says advisory differences are recorded, not lost.
+  const withExtension = (report: Record<string, unknown>, digestSeed: string) => {
+    const checks = report.checks as Array<Record<string, unknown>>;
+    const extra: Record<string, unknown> = {
+      ...structuredClone(checks[0] ?? {}),
+      checkId: "pap.check.extension/1",
+      subjectDigests: { package: `sha256:${digestSeed.repeat(64)}` },
+    };
+    checks.push(extra);
+  };
+  const { batch } = await recordsBatch({
+    go: (report) => withExtension(report, "1"),
+    python: (report) => withExtension(report, "1"),
+    rust: (report) => withExtension(report, "2"),
+  });
+  assert.equal(
+    batch.comparison.checkRecordAgreement,
+    true,
+    "outside the required set, so not fatal",
+  );
+  assert.ok(
+    batch.comparison.checkRecordGaps.some((line) => line.includes("pap.check.extension/1")),
+    batch.comparison.checkRecordGaps.join("\n"),
+  );
+});

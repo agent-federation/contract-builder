@@ -203,6 +203,10 @@ ${bulletList(batch.comparison.limitations)}
 
 ${bulletList(batch.comparison.differences)}
 
+### Recorded gaps
+
+${batch.comparison.checkRecordGaps.length === 0 ? "- none" : bulletList(batch.comparison.checkRecordGaps)}
+
 ### Path-dependent hashes
 
 Verifier reports include the absolute \`package.path\` and \`policy.path\`, so the report

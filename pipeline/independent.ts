@@ -1190,6 +1190,30 @@ export function checkRecordGaps(
       }
     }
   }
+  // A record both peers emit but with diverging content is not a gap; it is an
+  // advisory difference on a check the profile does not require, recorded so it
+  // cannot pass silently.
+  const shared = new Set<string>();
+  for (const own of perPeer.values()) {
+    for (const checkId of own) {
+      if ([...perPeer.values()].every((theirs) => theirs.has(checkId))) shared.add(checkId);
+    }
+  }
+  for (const checkId of shared) {
+    for (const [first, second] of pairsOf(executed)) {
+      const left = reports.get(first.verifier) ?? {};
+      const right = reports.get(second.verifier) ?? {};
+      const differences = compareCheckRecords(
+        `${first.verifier} vs ${second.verifier}`,
+        checkId,
+        checkRecordView(left, checkId),
+        checkRecordView(right, checkId),
+      );
+      for (const line of differences) {
+        gaps.push(`${line} (§2.5: advisory, outside the required set)`);
+      }
+    }
+  }
   return [...new Set(gaps)];
 }
 
