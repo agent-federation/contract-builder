@@ -36,6 +36,8 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Ajv2020Module from "ajv/dist/2020.js";
+import type { ErrorObject, ValidateFunction } from "ajv";
 import { renderEvidenceMarkdown } from "./evidence.js";
 import { assertOutsideRepository, packCore000, REPO_ROOT } from "./pack.js";
 
@@ -391,6 +393,100 @@ export function parseVerifierReport(text: string, label: string): JsonObject {
     throw new Error(`${label}: report is not valid JSON: ${messageOf(error)}`);
   }
   return asObject(value, `${label}: report`);
+}
+
+// ---------------------------------------------------------------------------
+// Fail-closed schema validation.
+//
+// The batch compares what four binaries emitted. Without validating them first,
+// two reports broken in the same way compare equal and the batch reports
+// agreement — the failure mode this comparison exists to prevent. A report that
+// does not match Appendix C, or a check record that does not match Appendix D.5,
+// is therefore a batch problem on the entry itself, recorded as NOT_PERFORMED,
+// before any comparison runs.
+// ---------------------------------------------------------------------------
+
+/** The Ajv 2020 default export, typed the same way `pipeline/gate.ts` types it. */
+const Ajv2020 = Ajv2020Module as unknown as new (
+  options: Record<string, unknown>,
+) => import("ajv").default;
+
+const SCHEMA_DIR = path.join(REPO_ROOT, "pap", "schemas");
+const REPORT_SCHEMA_ID = "urn:pap:0.1:verification-report";
+const CHECK_RECORD_SCHEMA_ID = "urn:pap:0.1:check-record";
+
+interface ReportValidators {
+  readonly report: ValidateFunction;
+  readonly checkRecord: ValidateFunction;
+}
+
+let validatorsPromise: Promise<ReportValidators> | null = null;
+let loadedValidators: ReportValidators | null = null;
+
+/** Compile the Appendix C and D.5 schemas once per process. */
+function loadReportValidators(): Promise<ReportValidators> {
+  validatorsPromise ??= (async () => {
+    const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
+    for (const name of ["check-record", "verification-report", "trust-policy"]) {
+      const schema = JSON.parse(
+        await readFile(path.join(SCHEMA_DIR, `${name}.schema.json`), "utf8"),
+      ) as object;
+      ajv.addSchema(schema);
+    }
+    const report = ajv.getSchema(REPORT_SCHEMA_ID);
+    const checkRecord = ajv.getSchema(CHECK_RECORD_SCHEMA_ID);
+    if (report === undefined || checkRecord === undefined) {
+      throw new Error("cannot compile the PAP report and check-record schemas");
+    }
+    loadedValidators = { report, checkRecord };
+    return loadedValidators;
+  })();
+  return validatorsPromise;
+}
+
+/**
+ * Compile the schemas once, before a batch is assembled. `assembleBatch` is
+ * synchronous by design — it turns executions into a record and must not depend
+ * on I/O ordering — so the caller resolves the validators first and the batch
+ * reads them synchronously.
+ */
+export async function preloadReportValidators(): Promise<void> {
+  await loadReportValidators();
+}
+
+function describeSchemaErrors(errors: readonly ErrorObject[] | null | undefined): string {
+  if (errors === null || errors === undefined || errors.length === 0) return "no detail";
+  return errors
+    .slice(0, 4)
+    .map((error) => `${error.instancePath || "/"} ${error.message ?? "invalid"}`)
+    .join("; ");
+}
+
+/**
+ * Validate one report against Appendix C and each of its `checks[]` entries
+ * against Appendix D.5. Returns the problems to record; an empty list means the
+ * report is shape-valid and may be compared.
+ */
+export function validateVerifierReport(report: JsonObject, label: string): string[] {
+  const validators = loadedValidators;
+  if (validators === null) {
+    throw new Error("report validators are not compiled; call preloadReportValidators first");
+  }
+  if (!validators.report(report)) {
+    return [
+      `${label}: report does not match Appendix C (${describeSchemaErrors(validators.report.errors)})`,
+    ];
+  }
+  const problems: string[] = [];
+  const checks = Array.isArray(report.checks) ? report.checks : [];
+  for (const [index, record] of checks.entries()) {
+    if (!validators.checkRecord(record)) {
+      problems.push(
+        `${label}: checks[${index}] does not match Appendix D.5 (${describeSchemaErrors(validators.checkRecord.errors)})`,
+      );
+    }
+  }
+  return problems;
 }
 
 function checksFrom(report: JsonObject): Record<string, string> {
@@ -1173,6 +1269,22 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
       entries.push(
         notPerformed(name, `report parse failure: ${messageOf(error)}`, commit || null, pins),
       );
+      continue;
+    }
+    // Fail closed before anything reads the record: a report that does not match
+    // Appendix C, or a check record that does not match D.5, is recorded as
+    // NOT_PERFORMED here and never reaches the comparison.
+    const schemaProblems = validateVerifierReport(report, name);
+    if (schemaProblems.length > 0) {
+      entries.push(
+        notPerformed(
+          name,
+          `report schema failure: ${schemaProblems.join("; ")}`,
+          commit || null,
+          pins,
+        ),
+      );
+      problems.push(...schemaProblems);
       continue;
     }
     reports.set(name, report);
@@ -2214,6 +2326,7 @@ async function main(): Promise<void> {
     await writeFile(path.join(reportsDir, `${execution.name}.json`), execution.stdout);
   }
 
+  await preloadReportValidators();
   const outcome = assembleBatch({
     now,
     packageDir,
