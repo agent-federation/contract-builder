@@ -1466,9 +1466,11 @@ test("§2.5: peers emitting the same extension record with different content are
     };
     checks.push(extra);
   };
+  // Only go and rust emit the extension record, with different content. A peer
+  // set where all three emit it would pass even when the comparison only looked
+  // at records every peer shares.
   const { batch } = await recordsBatch({
     go: (report) => withExtension(report, "1"),
-    python: (report) => withExtension(report, "1"),
     rust: (report) => withExtension(report, "2"),
   });
   assert.equal(
@@ -1476,8 +1478,16 @@ test("§2.5: peers emitting the same extension record with different content are
     true,
     "outside the required set, so not fatal",
   );
+  // The assertion must be about the DIFFERENCE, not about the id being mentioned:
+  // on the old code the id also reaches `gaps`, but only as "python does not
+  // report it". Only the pairwise comparison produces a digest difference.
   assert.ok(
-    batch.comparison.checkRecordGaps.some((line) => line.includes("pap.check.extension/1")),
+    batch.comparison.checkRecordGaps.some(
+      (line) =>
+        line.includes("pap.check.extension/1") &&
+        line.includes("subjectDigests.package") &&
+        line.includes("advisory"),
+    ),
     batch.comparison.checkRecordGaps.join("\n"),
   );
 });
