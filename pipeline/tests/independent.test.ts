@@ -16,6 +16,8 @@ import {
   INDEPENDENT_PINS,
   INDEPENDENT_PINS_PHASE2B,
   parseVerifierReport,
+  failNextValidatorCompile,
+  preloadReportValidators,
   REQUIRED_CHECKS,
   VERIFIER_ORDER,
   type BatchOutcome,
@@ -1414,5 +1416,78 @@ test("fail-closed: a valid Phase 2b batch still compares its records", async () 
   assert.deepEqual(
     problems.filter((line) => line.includes("Appendix")),
     [],
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Two findings from the post-merge review of the checkRecords comparison.
+// ---------------------------------------------------------------------------
+
+test("a failed schema compilation is not cached, so the next attempt retries", async () => {
+  // Prove the cache clears on failure: the first attempt is forced to throw, the
+  // second must reach the real loader and succeed. At 61ea262 the rejected
+  // promise stayed cached, so the second call would replay the same error.
+  failNextValidatorCompile(() => {
+    throw new Error("forced compile failure");
+  });
+  await assert.rejects(preloadReportValidators(), /forced compile failure/);
+  await assert.doesNotReject(preloadReportValidators());
+});
+
+test("§2.5: a record outside the required set is a gap, not a disagreement", async () => {
+  // rust alone emits an extra check record. §2.5 makes that a gap to close, so
+  // it is recorded and does not fail the batch — the earlier version of this fix
+  // treated it as a required difference, which is stricter than the profile.
+  const { batch } = await recordsBatch({
+    rust: (report) => {
+      const checks = report.checks as Array<Record<string, unknown>>;
+      const extra = structuredClone(checks[0]);
+      if (extra === undefined) return;
+      extra.checkId = "pap.check.extension/1";
+      checks.push(extra);
+    },
+  });
+  assert.equal(batch.comparison.checkRecordAgreement, true, "a gap must not fail acceptance");
+  assert.ok(
+    batch.comparison.checkRecordGaps.some((line) => line.includes("pap.check.extension/1")),
+    batch.comparison.checkRecordGaps.join("\n"),
+  );
+});
+
+test("§2.5: peers emitting the same extension record with different content are recorded", async () => {
+  // Both peers emit `pap.check.extension/1`, so it is not a gap — but their
+  // records differ, and §2.5 says advisory differences are recorded, not lost.
+  const withExtension = (report: Record<string, unknown>, digestSeed: string) => {
+    const checks = report.checks as Array<Record<string, unknown>>;
+    const extra: Record<string, unknown> = {
+      ...structuredClone(checks[0] ?? {}),
+      checkId: "pap.check.extension/1",
+      subjectDigests: { package: `sha256:${digestSeed.repeat(64)}` },
+    };
+    checks.push(extra);
+  };
+  // Only go and rust emit the extension record, with different content. A peer
+  // set where all three emit it would pass even when the comparison only looked
+  // at records every peer shares.
+  const { batch } = await recordsBatch({
+    go: (report) => withExtension(report, "1"),
+    rust: (report) => withExtension(report, "2"),
+  });
+  assert.equal(
+    batch.comparison.checkRecordAgreement,
+    true,
+    "outside the required set, so not fatal",
+  );
+  // The assertion must be about the DIFFERENCE, not about the id being mentioned:
+  // on the old code the id also reaches `gaps`, but only as "python does not
+  // report it". Only the pairwise comparison produces a digest difference.
+  assert.ok(
+    batch.comparison.checkRecordGaps.some(
+      (line) =>
+        line.includes("pap.check.extension/1") &&
+        line.includes("subjectDigests.package") &&
+        line.includes("advisory"),
+    ),
+    batch.comparison.checkRecordGaps.join("\n"),
   );
 });

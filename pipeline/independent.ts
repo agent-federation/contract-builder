@@ -302,6 +302,11 @@ export interface Comparison {
   readonly checkRecordAgreement: boolean;
   /** The §2.3 differences, one message per diverging field. */
   readonly checkRecordDifferences: readonly string[];
+  /**
+   * Records outside the required set that only some peers emit. §2.5 makes these
+   * a gap to close rather than a disagreement, so they do not fail the batch.
+   */
+  readonly checkRecordGaps: readonly string[];
   readonly differences: readonly string[];
   readonly limitations: readonly string[];
 }
@@ -422,10 +427,18 @@ interface ReportValidators {
 
 let validatorsPromise: Promise<ReportValidators> | null = null;
 let loadedValidators: ReportValidators | null = null;
+/** Test seam: lets a suite force one compile to fail and prove it is not cached. */
+let compileOverride: (() => Promise<void> | void) | null = null;
 
-/** Compile the Appendix C and D.5 schemas once per process. */
+/**
+ * Compile the Appendix C and D.5 schemas once per process. A failure is not
+ * cached: one transient read error would otherwise poison every later batch in
+ * the process with the same rejection, which reads like a schema problem and is
+ * not one.
+ */
 function loadReportValidators(): Promise<ReportValidators> {
   validatorsPromise ??= (async () => {
+    if (compileOverride !== null) await compileOverride();
     const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
     for (const name of ["check-record", "verification-report", "trust-policy"]) {
       const schema = JSON.parse(
@@ -440,7 +453,10 @@ function loadReportValidators(): Promise<ReportValidators> {
     }
     loadedValidators = { report, checkRecord };
     return loadedValidators;
-  })();
+  })().catch((error: unknown) => {
+    validatorsPromise = null;
+    throw error;
+  });
   return validatorsPromise;
 }
 
@@ -452,6 +468,23 @@ function loadReportValidators(): Promise<ReportValidators> {
  */
 export async function preloadReportValidators(): Promise<void> {
   await loadReportValidators();
+}
+
+/**
+ * Test-only: drop the compiled validators and make the next compile fail once.
+ * The reset is what makes the "not cached" property observable — a warmed cache
+ * would otherwise answer without compiling at all.
+ */
+export function failNextValidatorCompile(fail: (() => never) | null): void {
+  validatorsPromise = null;
+  loadedValidators = null;
+  compileOverride =
+    fail === null
+      ? null
+      : () => {
+          compileOverride = null;
+          fail();
+        };
 }
 
 function describeSchemaErrors(errors: readonly ErrorObject[] | null | undefined): string {
@@ -1116,6 +1149,73 @@ export function checkRecordDisagreements(
   return problems;
 }
 
+/**
+ * Records a peer emitted beyond the required set. §2.5 makes a check present on
+ * one side and absent on the other a **gap to close**, not a disagreement, and
+ * the profile only requires the §2.3 fields of the three required checks — so
+ * these are listed for the evidence and do not fail the batch.
+ */
+export function checkRecordGaps(
+  entries: readonly VerifierEntry[],
+  reports: ReadonlyMap<VerifierName, JsonObject>,
+): string[] {
+  const executed = entries.filter(
+    (entry) => entry.verifier !== "reference" && entry.status === "EXECUTED",
+  );
+  if (executed.length < 2) return [];
+  const perPeer = new Map<VerifierName, Set<string>>();
+  for (const entry of executed) {
+    const report = reports.get(entry.verifier) ?? {};
+    const listed = Array.isArray(report.checks) ? report.checks : [];
+    perPeer.set(
+      entry.verifier,
+      new Set(
+        listed
+          .map((record) => textOf(nested(record, "checkId")))
+          .filter((checkId): checkId is string => checkId !== null)
+          .filter((checkId) => !(REQUIRED_CHECKS as readonly string[]).includes(checkId)),
+      ),
+    );
+  }
+  const gaps: string[] = [];
+  for (const [name, own] of perPeer) {
+    for (const [other, theirs] of perPeer) {
+      if (name === other) continue;
+      for (const checkId of own) {
+        if (!theirs.has(checkId)) {
+          gaps.push(
+            `${name} reports ${checkId}, ${other} does not; §2.5 records this as a gap to close, not a disagreement`,
+          );
+        }
+      }
+    }
+  }
+  // A record two peers both emit but with diverging content is not a gap on that
+  // pair; it is an advisory difference. Compared pairwise rather than over the
+  // intersection of all peers: with three implementations, two may share an
+  // extension record the third does not, and their disagreement would otherwise
+  // be invisible.
+  for (const [first, second] of pairsOf(executed)) {
+    const leftOwn = perPeer.get(first.verifier);
+    const rightOwn = perPeer.get(second.verifier);
+    if (leftOwn === undefined || rightOwn === undefined) continue;
+    const left = reports.get(first.verifier) ?? {};
+    const right = reports.get(second.verifier) ?? {};
+    for (const checkId of leftOwn) {
+      if (!rightOwn.has(checkId)) continue;
+      for (const line of compareCheckRecords(
+        `${first.verifier} vs ${second.verifier}`,
+        checkId,
+        checkRecordView(left, checkId),
+        checkRecordView(right, checkId),
+      )) {
+        gaps.push(`${line} (§2.5: advisory, outside the required set)`);
+      }
+    }
+  }
+  return [...new Set(gaps)];
+}
+
 function pairsOf<T>(items: readonly T[]): [T, T][] {
   const out: [T, T][] = [];
   for (let first = 0; first < items.length; first += 1) {
@@ -1484,6 +1584,7 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
       checkAgreement,
       checkRecordAgreement: checkRecordProblems.length === 0,
       checkRecordDifferences: checkRecordProblems,
+      checkRecordGaps: checkRecordGaps(entries, reports),
       differences,
       limitations,
     },
