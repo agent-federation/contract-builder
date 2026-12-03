@@ -75,6 +75,15 @@ These are code, test and review guarantees, not an operating-system sandbox or a
 
 ### 6.6 Status of the migration (2026-12-03)
 
+**Supersession note.** §3 says the split starts only when **all three** triggers hold, and T2 (a
+publishable release model) is still unmet. The split nonetheless proceeded under a later, dated
+maintainer decision: [ODR-PAP-010](ODR-PAP-010-t3-split-and-release-authorization.md) (APPROVED
+2026-12-03) §2.3 chose "split first" — the verifier is extracted and **then** the T2 build model
+and the first release are produced in the new repository. ODR-PAP-010 §3 item 1 authorizes exactly
+that split. For this one question the later record supersedes §3's all-three precondition; §3
+continues to govern the *release*, which still needs T2 and the T3 release action. Without this
+note, §3 read on its own would make a split that has in fact been authorized look unauthorized.
+
 Steps 1 and 2 are **done**, step 3 is **authorized but not built**, steps 4–6 are **pending**, and
 step 7's checkpoint stays unmet for the release itself.
 

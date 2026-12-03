@@ -26,7 +26,7 @@ with its own release and pinned artifacts. **It is now a separate project:**
 [ODR-PAP-010](../docs/decisions/ODR-PAP-010-t3-split-and-release-authorization.md)
 (APPROVED 2026-12-03) §2.3 chose "split first", and the verifier lives at
 [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier)
-with its history preserved. This directory is the **source of truth no longer**:
+with its history preserved. This directory is **no longer the source of truth**:
 it is kept as a transition copy while the parallel run is confirmed, and it will
 be removed in a separate pull request (ODR-PAP-007 §6.6). Until then the root
 `package.json` keeps `pap` as a development script/bin, so nothing that runs
