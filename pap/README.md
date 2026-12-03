@@ -22,20 +22,34 @@ checkers agree field-by-field on the frozen Phase 2a case set. See
 scope and caveats; this implementation remains the reference described below.
 
 **Packaging boundary.** RFC §9.1 requires the verifier to be a separate project
-with its own release and pinned artifacts. The physical split is **deferred, not
-abandoned**: [`ODR-PAP-007`](../docs/decisions/ODR-PAP-007-pap-verifier-packaging.md)
-records the decision and the three trigger conditions that must all hold before
-it starts — Phase 2b/2c check stability with independent C6 evidence, a D1
-release model that can publish a versioned checksummed artifact with reproducible
-builds, and maintainer authorization. Until then `pap/` is an enforced in-repo
-product boundary and the root `package.json` exposes `pap` as a development
-script/bin only. This is a recorded non-conformance with RFC §9.1, not a
-conforming standalone release: no per-platform artifact, published checksum or
-separate release channel is provided here.
+with its own release and pinned artifacts. **It is now a separate project:**
+[ODR-PAP-010](../docs/decisions/ODR-PAP-010-t3-split-and-release-authorization.md)
+(APPROVED 2026-12-03) §2.3 chose "split first", and the verifier lives at
+[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier)
+with its history preserved. This directory is the **source of truth no longer**:
+it is kept as a transition copy while the parallel run is confirmed, and it will
+be removed in a separate pull request (ODR-PAP-007 §6.6). Until then the root
+`package.json` keeps `pap` as a development script/bin, so nothing that runs
+`bun run pap` here breaks.
+
+**No release exists yet.** The split is a precondition for the T2 release model
+([ODR-PAP-010](../docs/decisions/ODR-PAP-010-t3-split-and-release-authorization.md)
+§3 item 2, [#222](https://github.com/agent-federation/contract-builder/issues/222)),
+not a release: there is no published npm package, no `pap-vX.Y.Z` tag, no pinned
+artifact and no published SHA-256 checksum. RFC §9.1 requirements 1, 3 and 5 stay
+unmet and Gate 2 stays open. This remains a recorded non-conformance — narrowed
+from "not a separate project" to "separate project, no published distribution".
+
+**Where to make a change.** Change the verifier in
+[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier),
+not here. The new repository carries the same conformance corpus, the same import
+boundary and its own CI, and it adds a `tests/boundary.test.ts` that enforces the
+`node:`-only import rule mechanically instead of by review.
 
 ## Commands
 
-From the repository root:
+These commands run the transitional copy from the repository root. The new
+repository uses `bun run pap` and `bun bin/pap` from its own root:
 
 ```bash
 # run the CLI directly (the package script)
@@ -77,6 +91,11 @@ bun run pap:test            # same command
 bun run typecheck           # includes pap/**/*.ts
 bun test                    # the repository suite plus the PAP suite
 ```
+
+The canonical suite now runs in
+[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier)
+(`bun run test`) and covers the same corpus; it adds the import-boundary test
+there. The copy here keeps running until this directory is removed.
 
 The conformance harness runs every case in `fixtures/pap-v0.1/cases.json` twice
 with a fixed `--now`, a hostile `TZ`/`LC_ALL`, a producer-free `PATH` with
