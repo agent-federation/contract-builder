@@ -705,6 +705,8 @@ interface CheckRecordView {
   readonly recomputedSubjects: readonly string[];
   readonly violationLists: number;
   readonly violationEmptiness: readonly boolean[];
+  /** §2.1 compares the ordered list of witness types. */
+  readonly witnessTypes: readonly string[];
 }
 
 const SUBJECT_DIGEST_FIELDS = ["artifacts", "sources", "inputs", "claims"] as const;
@@ -734,13 +736,13 @@ const REQUIRED_FIELDS: Readonly<
   },
   "pap.check.source-quote/1": {
     subjectDigests: ["sources", "claims"],
-    claimPrefixes: ["claims/provenance"],
+    claimPrefixes: ["provenance"],
     scopeSets: ["sources"],
     scopeCounts: ["bindings", "evaluated", "unavailable"],
   },
   "pap.check.relation-consistency/1": {
     subjectDigests: ["claims"],
-    claimPrefixes: ["claims/relations"],
+    claimPrefixes: ["relations"],
     scopeSets: [],
     scopeCounts: ["entities", "edges"],
   },
@@ -760,28 +762,28 @@ function requiredFields(checkId: string) {
  * covers relations); `dropped` counts entries this reduction could not read, so a
  * malformed record is reported instead of quietly comparing equal.
  */
-function subjectDigestSet(value: unknown, limitTo: readonly string[] | null = null): string[] {
+function subjectDigestSet(
+  value: unknown,
+  limitTo: readonly string[] | null = null,
+  keyField: "id" | "kind" = "id",
+): string[] {
   if (!Array.isArray(value)) return [];
   const out: string[] = [];
   for (const item of value) {
-    const id = textOf(nested(item, "id"));
+    // `claims` entries carry `kind` (Appendix D.5: provenance/relations/
+    // producerReport/reviews); artifacts, sources and inputs carry `id`.
+    const id = textOf(nested(item, keyField));
     const digest = textOf(nested(item, "digest"));
     if (id === null || digest === null) continue;
-    // A limit is a claim file's STEM ("claims/provenance" for the §2.3 limit on
-    // provenance), so the match is the id itself, a descendant of a directory of
-    // that name, or a file whose extension follows the stem — never a bare
-    // prefix, which would also admit "claims/provenance-archive.json".
-    if (
-      limitTo !== null &&
-      !limitTo.some(
-        (limit) => id === limit || id.startsWith(`${limit}/`) || id.startsWith(`${limit}.`),
-      )
-    ) {
-      continue;
-    }
+    // A limit is a claim KIND ("provenance", "relations" — Appendix D.5's enum),
+    // so the match is exact; a prefix rule would also admit a future
+    // "provenanceArchive".
+    if (limitTo !== null && !limitTo.includes(id)) continue;
     out.push(`${id}=${digest}`);
   }
-  return out.sort();
+  // A field §2.3 calls a set compares equal for the same members regardless of
+  // how many times a report repeats one.
+  return [...new Set(out)].sort();
 }
 
 function scopeCount(value: unknown): number | null {
@@ -790,7 +792,7 @@ function scopeCount(value: unknown): number | null {
 
 function sortedNames(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
-  return value.filter((item): item is string => typeof item === "string").sort();
+  return [...new Set(value.filter((item): item is string => typeof item === "string"))].sort();
 }
 
 function spanKey(witness: unknown): string | null {
@@ -833,6 +835,7 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
       recomputedSubjects: [],
       violationLists: 0,
       violationEmptiness: [],
+      witnessTypes: [],
     };
   }
   const digests = isObject(record.subjectDigests) ? record.subjectDigests : {};
@@ -847,6 +850,7 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
     if (count !== null) scope[key] = count;
   }
   const witnesses = Array.isArray(record.witnesses) ? record.witnesses : [];
+  const witnessTypes: string[] = [];
   const spans: string[] = [];
   const recomputedSubjects: string[] = [];
   const violationEmptiness: boolean[] = [];
@@ -854,6 +858,7 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
     const span = spanKey(witness);
     if (span !== null) spans.push(span);
     const type = textOf(nested(witness, "type"));
+    if (type !== null) witnessTypes.push(type);
     if (type === "recomputed-digest") {
       const kind = textOf(nested(witness, "subject", "kind")) ?? "?";
       const id = textOf(nested(witness, "subject", "id")) ?? "";
@@ -875,7 +880,7 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
       sources: fields.subjectDigests.includes("sources") ? subjectDigestSet(digests.sources) : [],
       inputs: fields.subjectDigests.includes("inputs") ? subjectDigestSet(digests.inputs) : [],
       claims: fields.subjectDigests.includes("claims")
-        ? subjectDigestSet(digests.claims, fields.claimPrefixes)
+        ? subjectDigestSet(digests.claims, fields.claimPrefixes, "kind")
         : [],
     },
     scope,
@@ -883,6 +888,7 @@ export function checkRecordView(report: JsonObject, checkId: string): CheckRecor
     recomputedSubjects: recomputedSubjects.sort(),
     violationLists: violationEmptiness.length,
     violationEmptiness,
+    witnessTypes,
   };
 }
 
@@ -929,12 +935,31 @@ export function compareCheckRecords(
       value === undefined ? "(absent)" : Array.isArray(value) ? describeList(value) : String(value);
     differs(`scope.${key}`, render(left.scope[key]), render(right.scope[key]));
   }
+  // §2.1 lists the ordered witness-type sequence as compared; §2.3 keeps the
+  // payloads as sets/multisets. Both are checked, which is what "the same
+  // witnesses in the same order, compared by content" means in practice.
+  differs("witnesses[].type order", left.witnessTypes.join(">"), right.witnessTypes.join(">"));
   differs("witnesses[source-span]", describeList(left.spans), describeList(right.spans));
   differs(
     "witnesses[recomputed-digest]",
     describeList(left.recomputedSubjects),
     describeList(right.recomputedSubjects),
   );
+  // §2.3 requires exactly one relation-violation-list witness. Two records that
+  // both emit zero (or both emit two) previously agreed; the shape is now a
+  // problem in its own right, on the check that owns it.
+  if (checkId === "pap.check.relation-consistency/1") {
+    for (const [side, view] of [
+      ["left", left],
+      ["right", right],
+    ] as const) {
+      if (view.violationLists !== 1) {
+        problems.push(
+          `${prefix}: the ${side} record carries ${view.violationLists} relation-violation-list witnesses, but §2.3 requires exactly one`,
+        );
+      }
+    }
+  }
   if (left.violationLists !== right.violationLists) {
     problems.push(
       `${prefix}: relation-violation-list count differs: left ${left.violationLists}, right ${right.violationLists}`,

@@ -846,7 +846,7 @@ function recordReport(
     artifacts: [{ id: "artifact:acme", digest: "sha256:art" }],
     sources: [{ id: "SRC-ACME", digest: "sha256:src" }],
     inputs: [{ id: "input:project", digest: "sha256:in" }],
-    claims: [{ id: "claims/provenance.json", digest: "sha256:cl" }],
+    claims: [{ kind: "provenance", digest: "sha256:cl" }],
   };
   const scope = overrides.scope ?? {
     artifacts: ["artifact:acme"],
@@ -863,6 +863,8 @@ function recordReport(
       quoteDigest: "sha256:q",
       extractedDigest: "sha256:e",
     },
+    // §2.3 requires exactly one per relation-consistency record.
+    { type: "relation-violation-list", violations: [] },
   ];
   // Each record gets its own copy: sharing one object would make a per-check
   // mutation leak into the other two and hide exactly what these tests assert.
@@ -925,8 +927,8 @@ test("§2.3: a differing source-span digest is required even when every outcome 
 
 test("§2.3: subjectDigests are sets, so array order is not a difference", () => {
   const twoClaims = [
-    { id: "claims/provenance.json", digest: "sha256:cl" },
-    { id: "claims/relations.json", digest: "sha256:r" },
+    { kind: "provenance", digest: "sha256:cl" },
+    { kind: "relations", digest: "sha256:r" },
   ];
   const { batch } = recordsBatch({
     go: (report) => {
@@ -1003,7 +1005,7 @@ test("§2.3: scope members are compared per check, not as a union", () => {
   assert.deepEqual(batch.comparison.checkRecordDifferences, []);
 });
 
-test("§2.3: claims are limited to the claim file the check owns", () => {
+test("§2.3: claims are limited to the claim kind the check owns", () => {
   const { batch } = recordsBatch({
     python: (report) => {
       for (const check of report.checks as Array<{
@@ -1012,8 +1014,8 @@ test("§2.3: claims are limited to the claim file the check owns", () => {
       }>) {
         if (check.checkId === "pap.check.source-quote/1") {
           check.subjectDigests.claims = [
-            { id: "claims/provenance.json", digest: "sha256:cl" },
-            { id: "claims/relations.json", digest: "sha256:r" },
+            { kind: "provenance", digest: "sha256:cl" },
+            { kind: "relations", digest: "sha256:r" },
           ];
         }
       }
@@ -1029,7 +1031,7 @@ test("§2.3: claims are limited to the claim file the check owns", () => {
         subjectDigests: { claims: unknown[] };
       }>) {
         if (check.checkId === "pap.check.source-quote/1") {
-          check.subjectDigests.claims = [{ id: "claims/provenance.json", digest: "sha256:other" }];
+          check.subjectDigests.claims = [{ kind: "provenance", digest: "sha256:other" }];
         }
       }
     },
@@ -1043,7 +1045,7 @@ test("§2.3: claims are limited to the claim file the check owns", () => {
   assert.deepEqual(batch.comparison.checkRecordDifferences, []);
 });
 
-test("§2.3: a claim file outside the check's own limit is not compared", () => {
+test("§2.3: a claim kind outside the check's own limit is not compared", () => {
   const { batch } = recordsBatch({
     python: (report) => {
       for (const check of report.checks as Array<{
@@ -1052,8 +1054,8 @@ test("§2.3: a claim file outside the check's own limit is not compared", () => 
       }>) {
         if (check.checkId === "pap.check.source-quote/1") {
           check.subjectDigests.claims = [
-            { id: "claims/provenance.json", digest: "sha256:cl" },
-            { id: "claims/provenance-archive.json", digest: "sha256:extra" },
+            { kind: "provenance", digest: "sha256:cl" },
+            { kind: "producerReport", digest: "sha256:extra" },
           ];
         }
       }
@@ -1084,14 +1086,92 @@ test("§2.3: identities.normalizedInputDigest is a required comparison", () => {
   assert.ok(problems.some((line) => line.includes("normalizedInputDigest")));
 });
 
-test("§2.3: a duplicated span is a set, not a multiset", () => {
+test("§2.3: a duplicated span compares as a set but still shows in the type order", () => {
+  // §2.3 says the source-span payloads are a set, so a repeated span is the same
+  // member. §2.1 separately compares the ordered witness-type list, and a
+  // repeated span does add an entry there. The two rules are not in conflict —
+  // they catch different things — so the test asserts both.
   const { batch } = recordsBatch({
     python: (report) => {
       for (const check of report.checks as Array<{ witnesses: unknown[] }>) {
-        const first = check.witnesses[0];
-        if (first !== undefined) check.witnesses = [first, first];
+        const span = check.witnesses.find(
+          (witness) => (witness as { type?: string }).type === "source-span",
+        );
+        if (span !== undefined) check.witnesses = [...check.witnesses, span];
+      }
+    },
+  });
+  assert.deepEqual(
+    batch.comparison.checkRecordDifferences.filter((line) =>
+      line.includes("witnesses[source-span]"),
+    ),
+    [],
+    "the duplicated span must not be a set difference",
+  );
+  assert.ok(
+    batch.comparison.checkRecordDifferences.some((line) => line.includes("witnesses[].type order")),
+    "but the type sequence does differ, and §2.1 compares it",
+  );
+});
+
+test("§2.3: zero relation-violation-list witnesses is a problem, not agreement", () => {
+  const strip = (report: Record<string, unknown>) => {
+    for (const check of report.checks as Array<{ witnesses: unknown[] }>) {
+      check.witnesses = check.witnesses.filter(
+        (witness) => (witness as { type?: string }).type !== "relation-violation-list",
+      );
+    }
+  };
+  const { batch } = recordsBatch({ go: strip, python: strip, rust: strip });
+  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.ok(
+    batch.comparison.checkRecordDifferences.some((line) => line.includes("exactly one")),
+    "the missing list must be named even though all three peers agree",
+  );
+});
+
+test("§2.3: two relation-violation-list witnesses is a problem, not agreement", () => {
+  const duplicate = (report: Record<string, unknown>) => {
+    for (const check of report.checks as Array<{ witnesses: unknown[] }>) {
+      const list = check.witnesses.find(
+        (witness) => (witness as { type?: string }).type === "relation-violation-list",
+      );
+      if (list !== undefined) check.witnesses = [...check.witnesses, list];
+    }
+  };
+  const { batch } = recordsBatch({ go: duplicate, python: duplicate, rust: duplicate });
+  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.ok(batch.comparison.checkRecordDifferences.some((line) => line.includes("exactly one")));
+});
+
+test("§2.3: set fields ignore a repeated member", () => {
+  const { batch } = recordsBatch({
+    python: (report) => {
+      for (const check of report.checks as Array<{
+        subjectDigests: { sources: unknown[] };
+        scope: { sources: string[] };
+      }>) {
+        check.subjectDigests.sources = [
+          ...check.subjectDigests.sources,
+          check.subjectDigests.sources[0],
+        ];
+        check.scope.sources = [...check.scope.sources, ...check.scope.sources];
       }
     },
   });
   assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+});
+
+test("§2.1: the witness type sequence is compared, payloads being equal", () => {
+  const { batch } = recordsBatch({
+    rust: (report) => {
+      for (const check of report.checks as Array<{ witnesses: unknown[] }>) {
+        check.witnesses = [...check.witnesses].reverse();
+      }
+    },
+  });
+  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.ok(
+    batch.comparison.checkRecordDifferences.some((line) => line.includes("witnesses[].type order")),
+  );
 });
