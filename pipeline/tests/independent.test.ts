@@ -887,13 +887,24 @@ function recordsBatch(
     if (name !== "reference") mutate[name]?.(report);
     return executionFor(name, report, 1);
   });
-  return assembleBatch(optionsWith(executions));
+  // The fixture reports carry Phase 2b identities, so the batch must be assembled
+  // against the Phase 2b pins — otherwise every problem line is a pin mismatch and
+  // the assertions below would be measuring the fixture, not the comparison.
+  return assembleBatch({ ...optionsWith(executions), pins: INDEPENDENT_PINS_PHASE2B });
 }
 
 test("§2.3: agreeing records produce no checkRecordDifferences", () => {
-  const { batch } = recordsBatch();
+  const { batch, problems } = recordsBatch();
   assert.deepEqual(batch.comparison.checkRecordDifferences, []);
   assert.equal(batch.comparison.checkRecordAgreement, true);
+  // No pin mismatch: the fixture identities are validated against the Phase 2b
+  // pins, which is what these tests are about. The batch still lacks a phase-2b
+  // verdict policy (the independent FAILs and the reference's FAIL are rejected by
+  // the Phase 2a rule), and that is a separate concern from the record comparison.
+  assert.deepEqual(
+    problems.filter((line) => line.includes("pin")),
+    [],
+  );
 });
 
 test("§2.3: a differing source-span digest is required even when every outcome agrees", () => {
@@ -958,9 +969,10 @@ test("§2.3: the reference is not a peer — peers agreeing is enough", () => {
   for (const check of reference.checks as Array<{ subjectDigests: Record<string, unknown> }>) {
     check.subjectDigests.package = "sha256:reference-only";
   }
-  const { batch } = assembleBatch(
-    optionsWith([{ ...first, stdout: JSON.stringify(reference) }, ...rest]),
-  );
+  const { batch } = assembleBatch({
+    ...optionsWith([{ ...first, stdout: JSON.stringify(reference) }, ...rest]),
+    pins: INDEPENDENT_PINS_PHASE2B,
+  });
   assert.equal(batch.comparison.checkRecordAgreement, true);
   assert.deepEqual(batch.comparison.checkRecordDifferences, []);
 });
@@ -1059,7 +1071,10 @@ test("§2.3: identities.normalizedInputDigest is a required comparison", () => {
     }
     return executionFor(name, report, 1);
   });
-  const { batch, problems } = assembleBatch(optionsWith(executions));
+  const { batch, problems } = assembleBatch({
+    ...optionsWith(executions),
+    pins: INDEPENDENT_PINS_PHASE2B,
+  });
   assert.equal(batch.comparison.checkRecordAgreement, false);
   assert.ok(
     batch.comparison.checkRecordDifferences.some((line) =>
