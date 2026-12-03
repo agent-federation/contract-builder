@@ -767,9 +767,14 @@ function subjectDigestSet(value: unknown, limitTo: readonly string[] | null = nu
     const id = textOf(nested(item, "id"));
     const digest = textOf(nested(item, "digest"));
     if (id === null || digest === null) continue;
+    // A limit names a claim FILE ("claims/provenance.json"), so the match is the
+    // id itself or a descendant of a directory of that name — never a bare
+    // prefix, which would also admit "claims/provenance-archive.json".
     if (
       limitTo !== null &&
-      !limitTo.some((prefix) => id === prefix || id.startsWith(`${prefix}/`))
+      !limitTo.some(
+        (limit) => id === limit || id.startsWith(`${limit}/`) || id.startsWith(`${limit}.`),
+      )
     ) {
       continue;
     }

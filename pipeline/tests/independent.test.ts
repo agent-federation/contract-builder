@@ -1007,6 +1007,46 @@ test("§2.3: claims are limited to the claim file the check owns", () => {
       }
     },
   });
+  // The positive direction is not enough: a limit that drops everything compares
+  // empty against empty and looks clean. A differing provenance digest must still
+  // be caught on the check that owns it.
+  const { batch: caught } = recordsBatch({
+    rust: (report) => {
+      for (const check of report.checks as Array<{
+        checkId: string;
+        subjectDigests: { claims: unknown[] };
+      }>) {
+        if (check.checkId === "pap.check.source-quote/1") {
+          check.subjectDigests.claims = [{ id: "claims/provenance.json", digest: "sha256:other" }];
+        }
+      }
+    },
+  });
+  assert.equal(caught.comparison.checkRecordAgreement, false);
+  assert.ok(
+    caught.comparison.checkRecordDifferences.some(
+      (line) => line.includes("subjectDigests.claims") && line.includes("source-quote"),
+    ),
+  );
+  assert.deepEqual(batch.comparison.checkRecordDifferences, []);
+});
+
+test("§2.3: a claim file outside the check's own limit is not compared", () => {
+  const { batch } = recordsBatch({
+    python: (report) => {
+      for (const check of report.checks as Array<{
+        checkId: string;
+        subjectDigests: { claims: unknown[] };
+      }>) {
+        if (check.checkId === "pap.check.source-quote/1") {
+          check.subjectDigests.claims = [
+            { id: "claims/provenance.json", digest: "sha256:cl" },
+            { id: "claims/provenance-archive.json", digest: "sha256:extra" },
+          ];
+        }
+      }
+    },
+  });
   assert.deepEqual(batch.comparison.checkRecordDifferences, []);
 });
 
