@@ -27,8 +27,9 @@ independently demonstrated) is **met** as of 2026-12-03 on the audit-guided repa
 (`docs/architecture/phase-2b-evidence.md`). T2 (a publishable release model) is **not met**:
 the verifier runs from the checkout under Bun (`pap/bin/pap`), there is no build step, no
 per-platform artifact, no published SHA-256 checksum, no offline install instructions and no
-reproducible-build evidence; `implementationDigest` is a hand-maintained constant
-(`pap/src/version.ts`). T3 (maintainer authorization) is this record, and it is empty until
+reproducible-build evidence; the verifier's `IMPLEMENTATION_DIGEST` is a hand-maintained
+constant (`pap/src/version.ts:12–14`, surfacing as the `implementationDigest` property of
+the checker identity). T3 (maintainer authorization) is this record, and it is empty until
 the maintainer fills and dates it.
 
 Three design questions block any T2 build work. They are recorded here so the maintainer
@@ -123,7 +124,8 @@ Upon the maintainer's dated approval (status change + directive), this record au
 2. The T2 work in issue #222: the build step, artifact form, checksum publication, offline
    install/verify instructions and reproducible-build evidence for the released bytes —
    implemented per the §2 decisions.
-3. The mechanical derivation (or bound verification) of `implementationDigest` from the
+3. The mechanical derivation (or bound verification) of the checker's `IMPLEMENTATION_DIGEST`
+   (`pap/src/version.ts`, exposed as `implementationDigest`) from the
    released closure, replacing the hand-maintained constant (`pap/src/version.ts`).
 4. Re-pointing C6/Gate-3 evidence at the released artifact and closing Gate 2 in #43 when the
    release is published and verified (ODR-PAP-007 §6.5–§6.6).
