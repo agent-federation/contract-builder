@@ -16,6 +16,7 @@ import {
   INDEPENDENT_PINS,
   INDEPENDENT_PINS_PHASE2B,
   parseVerifierReport,
+  failNextValidatorCompile,
   preloadReportValidators,
   REQUIRED_CHECKS,
   VERIFIER_ORDER,
@@ -1422,22 +1423,21 @@ test("fail-closed: a valid Phase 2b batch still compares its records", async () 
 // Two findings from the post-merge review of the checkRecords comparison.
 // ---------------------------------------------------------------------------
 
-test("a failed schema compilation is not cached, so the next attempt can succeed", async () => {
-  // One transient failure must not poison the process: the second call has to
-  // reach the real loader again rather than replay the cached rejection.
-  const first = await preloadReportValidators().then(
-    () => "ok",
-    (error: unknown) => String(error),
-  );
-  const second = await preloadReportValidators().then(
-    () => "ok",
-    (error: unknown) => String(error),
-  );
-  assert.equal(first, "ok", "the schemas compile in a healthy checkout");
-  assert.equal(second, "ok", "and a second call does not replay a stale failure");
+test("a failed schema compilation is not cached, so the next attempt retries", async () => {
+  // Prove the cache clears on failure: the first attempt is forced to throw, the
+  // second must reach the real loader and succeed. At 61ea262 the rejected
+  // promise stayed cached, so the second call would replay the same error.
+  failNextValidatorCompile(() => {
+    throw new Error("forced compile failure");
+  });
+  await assert.rejects(preloadReportValidators(), /forced compile failure/);
+  await assert.doesNotReject(preloadReportValidators());
 });
 
-test("§2.3: a check record outside the required set is compared too", async () => {
+test("§2.5: a record outside the required set is a gap, not a disagreement", async () => {
+  // rust alone emits an extra check record. §2.5 makes that a gap to close, so
+  // it is recorded and does not fail the batch — the earlier version of this fix
+  // treated it as a required difference, which is stricter than the profile.
   const { batch } = await recordsBatch({
     rust: (report) => {
       const checks = report.checks as Array<Record<string, unknown>>;
@@ -1447,10 +1447,9 @@ test("§2.3: a check record outside the required set is compared too", async () 
       checks.push(extra);
     },
   });
-  // rust alone carries an extra record, so the peers disagree about it.
-  assert.equal(batch.comparison.checkRecordAgreement, false);
+  assert.equal(batch.comparison.checkRecordAgreement, true, "a gap must not fail acceptance");
   assert.ok(
-    batch.comparison.checkRecordDifferences.some((line) => line.includes("pap.check.extension/1")),
-    batch.comparison.checkRecordDifferences.join("\n"),
+    batch.comparison.checkRecordGaps.some((line) => line.includes("pap.check.extension/1")),
+    batch.comparison.checkRecordGaps.join("\n"),
   );
 });
