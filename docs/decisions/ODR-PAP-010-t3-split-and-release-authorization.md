@@ -25,7 +25,7 @@ agent merge).
 
 ODR-PAP-007 deferred the physical split until three triggers hold. T1 (Phase 2b/2c stability,
 independently demonstrated) is **met** as of 2026-12-03 on the audit-guided repair route
-(`docs/architecture/phase-2b-evidence.md`). T2 (a publishable release model) is **not met**:
+([`phase-2b-evidence.md`](../architecture/phase-2b-evidence.md)). T2 (a publishable release model) is **not met**:
 the verifier runs from the checkout under Bun (`pap/bin/pap`), there is no build step, no
 per-platform artifact, no published SHA-256 checksum, no offline install instructions and no
 reproducible-build evidence; the verifier's `IMPLEMENTATION_DIGEST` is a hand-maintained
