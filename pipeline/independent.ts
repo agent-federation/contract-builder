@@ -36,6 +36,8 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Ajv2020Module from "ajv/dist/2020.js";
+import type { ErrorObject, ValidateFunction } from "ajv";
 import { renderEvidenceMarkdown } from "./evidence.js";
 import { assertOutsideRepository, packCore000, REPO_ROOT } from "./pack.js";
 
@@ -247,6 +249,13 @@ export interface AssembleOptions {
   readonly executions: readonly VerifierExecution[];
   /** Run-level diagnostics, such as a failure to make the inputs read-only. */
   readonly extraProblems?: readonly string[];
+  /**
+   * The pin set the reports are checked against. Defaults to the Phase 2a set,
+   * which is what C6 has always run; a Phase 2b batch passes
+   * `INDEPENDENT_PINS_PHASE2B`, whose verifier ids (`pap.verifier.rs-p2b`,
+   * `pap.verifier.independent-py`) differ from the Phase 2a ones.
+   */
+  readonly pins?: readonly IndependentPin[];
   /** Input-protection result; mutations are also appended to the batch problems. */
   readonly inputIntegrity?: InputIntegrity;
 }
@@ -285,6 +294,14 @@ export interface Comparison {
   readonly integrityAndSourcesAgreement: boolean;
   /** False when two reports actually evaluated the same required check differently. */
   readonly checkAgreement: boolean;
+  /**
+   * False when two independent reports disagree on a §2.3 required field of a
+   * check record: subjectDigests, scope, witnesses. §2.7 keeps the reference out
+   * of this comparison — only the independent implementations are peers.
+   */
+  readonly checkRecordAgreement: boolean;
+  /** The §2.3 differences, one message per diverging field. */
+  readonly checkRecordDifferences: readonly string[];
   readonly differences: readonly string[];
   readonly limitations: readonly string[];
 }
@@ -378,6 +395,100 @@ export function parseVerifierReport(text: string, label: string): JsonObject {
   return asObject(value, `${label}: report`);
 }
 
+// ---------------------------------------------------------------------------
+// Fail-closed schema validation.
+//
+// The batch compares what four binaries emitted. Without validating them first,
+// two reports broken in the same way compare equal and the batch reports
+// agreement — the failure mode this comparison exists to prevent. A report that
+// does not match Appendix C, or a check record that does not match Appendix D.5,
+// is therefore a batch problem on the entry itself, recorded as NOT_PERFORMED,
+// before any comparison runs.
+// ---------------------------------------------------------------------------
+
+/** The Ajv 2020 default export, typed the same way `pipeline/gate.ts` types it. */
+const Ajv2020 = Ajv2020Module as unknown as new (
+  options: Record<string, unknown>,
+) => import("ajv").default;
+
+const SCHEMA_DIR = path.join(REPO_ROOT, "pap", "schemas");
+const REPORT_SCHEMA_ID = "urn:pap:0.1:verification-report";
+const CHECK_RECORD_SCHEMA_ID = "urn:pap:0.1:check-record";
+
+interface ReportValidators {
+  readonly report: ValidateFunction;
+  readonly checkRecord: ValidateFunction;
+}
+
+let validatorsPromise: Promise<ReportValidators> | null = null;
+let loadedValidators: ReportValidators | null = null;
+
+/** Compile the Appendix C and D.5 schemas once per process. */
+function loadReportValidators(): Promise<ReportValidators> {
+  validatorsPromise ??= (async () => {
+    const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
+    for (const name of ["check-record", "verification-report", "trust-policy"]) {
+      const schema = JSON.parse(
+        await readFile(path.join(SCHEMA_DIR, `${name}.schema.json`), "utf8"),
+      ) as object;
+      ajv.addSchema(schema);
+    }
+    const report = ajv.getSchema(REPORT_SCHEMA_ID);
+    const checkRecord = ajv.getSchema(CHECK_RECORD_SCHEMA_ID);
+    if (report === undefined || checkRecord === undefined) {
+      throw new Error("cannot compile the PAP report and check-record schemas");
+    }
+    loadedValidators = { report, checkRecord };
+    return loadedValidators;
+  })();
+  return validatorsPromise;
+}
+
+/**
+ * Compile the schemas once, before a batch is assembled. `assembleBatch` is
+ * synchronous by design — it turns executions into a record and must not depend
+ * on I/O ordering — so the caller resolves the validators first and the batch
+ * reads them synchronously.
+ */
+export async function preloadReportValidators(): Promise<void> {
+  await loadReportValidators();
+}
+
+function describeSchemaErrors(errors: readonly ErrorObject[] | null | undefined): string {
+  if (errors === null || errors === undefined || errors.length === 0) return "no detail";
+  return errors
+    .slice(0, 4)
+    .map((error) => `${error.instancePath || "/"} ${error.message ?? "invalid"}`)
+    .join("; ");
+}
+
+/**
+ * Validate one report against Appendix C and each of its `checks[]` entries
+ * against Appendix D.5. Returns the problems to record; an empty list means the
+ * report is shape-valid and may be compared.
+ */
+export function validateVerifierReport(report: JsonObject, label: string): string[] {
+  const validators = loadedValidators;
+  if (validators === null) {
+    throw new Error("report validators are not compiled; call preloadReportValidators first");
+  }
+  if (!validators.report(report)) {
+    return [
+      `${label}: report does not match Appendix C (${describeSchemaErrors(validators.report.errors)})`,
+    ];
+  }
+  const problems: string[] = [];
+  const checks = Array.isArray(report.checks) ? report.checks : [];
+  for (const [index, record] of checks.entries()) {
+    if (!validators.checkRecord(record)) {
+      problems.push(
+        `${label}: checks[${index}] does not match Appendix D.5 (${describeSchemaErrors(validators.checkRecord.errors)})`,
+      );
+    }
+  }
+  return problems;
+}
+
 function checksFrom(report: JsonObject): Record<string, string> {
   const checks: Record<string, string> = {};
   const listed = report.checks;
@@ -416,7 +527,11 @@ function dimensionsFrom(report: JsonObject): Record<string, string | null> {
   };
 }
 
-function sourceFor(name: VerifierName, commit: string | null): VerifierEntry["source"] {
+function sourceFor(
+  name: VerifierName,
+  commit: string | null,
+  pins: readonly IndependentPin[],
+): VerifierEntry["source"] {
   if (name === "reference") {
     return {
       kind: "in-repo",
@@ -429,7 +544,7 @@ function sourceFor(name: VerifierName, commit: string | null): VerifierEntry["so
       command: REFERENCE.command,
     };
   }
-  const pin = INDEPENDENT_PINS.find((candidate) => candidate.name === name);
+  const pin = pins.find((candidate) => candidate.name === name);
   if (pin === undefined) throw new Error(`no pin for ${name}`);
   return {
     kind: "pinned-source-tarball",
@@ -446,7 +561,12 @@ function sourceFor(name: VerifierName, commit: string | null): VerifierEntry["so
   };
 }
 
-function notPerformed(name: VerifierName, reason: string, commit: string | null): VerifierEntry {
+function notPerformed(
+  name: VerifierName,
+  reason: string,
+  commit: string | null,
+  pins: readonly IndependentPin[],
+): VerifierEntry {
   return {
     verifier: name,
     status: "NOT_PERFORMED",
@@ -458,7 +578,7 @@ function notPerformed(name: VerifierName, reason: string, commit: string | null)
     verdict: null,
     evaluatedAt: null,
     exitCode: null,
-    source: sourceFor(name, commit),
+    source: sourceFor(name, commit, pins),
     checks: {},
     dimensions: {},
     report: `reports/${name}.json`,
@@ -517,7 +637,7 @@ function describeExecuted(
       problems.push(`${name}: verifier implementationDigest is missing`);
     }
   } else {
-    const pin = INDEPENDENT_PINS.find((candidate) => candidate.name === name);
+    const pin = (options.pins ?? INDEPENDENT_PINS).find((candidate) => candidate.name === name);
     if (pin === undefined) throw new Error(`no pin for ${name}`);
     if (id !== pin.id) {
       problems.push(
@@ -607,7 +727,7 @@ function describeExecuted(
       verdict,
       evaluatedAt,
       exitCode,
-      source: sourceFor(name, commit),
+      source: sourceFor(name, commit, options.pins ?? INDEPENDENT_PINS),
       checks: checksFrom(report),
       dimensions: dimensionsFrom(report),
       report: `reports/${name}.json`,
@@ -648,6 +768,364 @@ function checkOutcomeContradictions(entry: VerifierEntry): string[] {
     }
   }
   return problems;
+}
+
+// ---------------------------------------------------------------------------
+// ODR-PAP-009 §2.3: the checkRecords comparison.
+//
+// The outcome comparison below reads only `checks[].outcome`. Phase 2b asks for
+// the record content too, because two implementations can agree on every
+// outcome and still disagree about the evidence inside the record — which is
+// what the first blind batch did (F03: same verdict, different `sourceDigest`).
+// Only the §2.3 required list is compared; everything §2.3 marks advisory is
+// left out on purpose and recorded as a difference in the evidence instead.
+// ---------------------------------------------------------------------------
+
+interface CheckSubjectDigests {
+  readonly package: string | null;
+  readonly artifacts: readonly string[];
+  readonly sources: readonly string[];
+  readonly inputs: readonly string[];
+  readonly claims: readonly string[];
+}
+
+/** One check record reduced to the fields §2.3 compares. */
+interface CheckRecordView {
+  readonly missing: boolean;
+  readonly checkVersion: string | null;
+  readonly subjectDigests: CheckSubjectDigests;
+  readonly scope: Readonly<Record<string, string | number | readonly string[] | null>>;
+  /** `source-span` keyed by its six compared fields. */
+  readonly spans: readonly string[];
+  /** Multiset of `kind:id` over `recomputed-digest` witnesses. */
+  readonly recomputedSubjects: readonly string[];
+  readonly violationLists: number;
+  readonly violationEmptiness: readonly boolean[];
+  /** §2.1 compares the ordered list of witness types. */
+  readonly witnessTypes: readonly string[];
+}
+
+const SUBJECT_DIGEST_FIELDS = ["artifacts", "sources", "inputs", "claims"] as const;
+
+/**
+ * ODR-PAP-009 §2.3 per check: which `subjectDigests` arrays and which `scope`
+ * members the required comparison covers. A union across all three would fail a
+ * conformant implementation that reports a member another check owns — the
+ * profile is explicit that the list differs per check.
+ */
+const REQUIRED_FIELDS: Readonly<
+  Record<
+    string,
+    {
+      readonly subjectDigests: readonly (typeof SUBJECT_DIGEST_FIELDS)[number][];
+      readonly claimPrefixes: readonly string[] | null;
+      readonly scopeSets: readonly string[];
+      readonly scopeCounts: readonly string[];
+    }
+  >
+> = {
+  "pap.check.digest-integrity/1": {
+    subjectDigests: ["artifacts", "sources", "inputs", "claims"],
+    claimPrefixes: null,
+    scopeSets: ["artifacts", "sources"],
+    scopeCounts: [],
+  },
+  "pap.check.source-quote/1": {
+    subjectDigests: ["sources", "claims"],
+    claimPrefixes: ["provenance"],
+    scopeSets: ["sources"],
+    scopeCounts: ["bindings", "evaluated", "unavailable"],
+  },
+  "pap.check.relation-consistency/1": {
+    subjectDigests: ["claims"],
+    claimPrefixes: ["relations"],
+    scopeSets: [],
+    scopeCounts: ["entities", "edges"],
+  },
+};
+
+const DEFAULT_FIELDS = REQUIRED_FIELDS["pap.check.digest-integrity/1"] as NonNullable<
+  (typeof REQUIRED_FIELDS)[string]
+>;
+
+function requiredFields(checkId: string) {
+  return REQUIRED_FIELDS[checkId] ?? DEFAULT_FIELDS;
+}
+
+/**
+ * `(id, digest)` pairs as a sorted set. `limitTo` narrows to the claim files the
+ * check actually owns (§2.3: source-quote covers provenance, relation-consistency
+ * covers relations); `dropped` counts entries this reduction could not read, so a
+ * malformed record is reported instead of quietly comparing equal.
+ */
+function subjectDigestSet(
+  value: unknown,
+  limitTo: readonly string[] | null = null,
+  keyField: "id" | "kind" = "id",
+): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    // `claims` entries carry `kind` (Appendix D.5: provenance/relations/
+    // producerReport/reviews); artifacts, sources and inputs carry `id`.
+    const id = textOf(nested(item, keyField));
+    const digest = textOf(nested(item, "digest"));
+    if (id === null || digest === null) continue;
+    // A limit is a claim KIND ("provenance", "relations" — Appendix D.5's enum),
+    // so the match is exact; a prefix rule would also admit a future
+    // "provenanceArchive".
+    if (limitTo !== null && !limitTo.includes(id)) continue;
+    out.push(`${id}=${digest}`);
+  }
+  // A field §2.3 calls a set compares equal for the same members regardless of
+  // how many times a report repeats one.
+  return [...new Set(out)].sort();
+}
+
+function scopeCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function sortedNames(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return [...new Set(value.filter((item): item is string => typeof item === "string"))].sort();
+}
+
+function spanKey(witness: unknown): string | null {
+  if (textOf(nested(witness, "type")) !== "source-span") return null;
+  const sourceId = textOf(nested(witness, "sourceId"));
+  const sourceDigest = textOf(nested(witness, "sourceDigest"));
+  const start = scopeCount(nested(witness, "range", "start"));
+  const end = scopeCount(nested(witness, "range", "end"));
+  const quoteDigest = textOf(nested(witness, "quoteDigest"));
+  const extractedDigest = textOf(nested(witness, "extractedDigest"));
+  if (
+    sourceId === null ||
+    sourceDigest === null ||
+    start === null ||
+    end === null ||
+    quoteDigest === null ||
+    extractedDigest === null
+  ) {
+    return null;
+  }
+  return `${sourceId}|${sourceDigest}|${start}|${end}|${quoteDigest}|${extractedDigest}`;
+}
+
+/**
+ * Reduce one `checks[]` record to its §2.3 comparable view. A hostile or
+ * malformed report yields an empty view rather than throwing: the comparison is
+ * evidence, and a batch must record a disagreement instead of dying on it.
+ */
+export function checkRecordView(report: JsonObject, checkId: string): CheckRecordView {
+  const fields = requiredFields(checkId);
+  const listed = Array.isArray(report.checks) ? report.checks : [];
+  const record = listed.find((item) => textOf(nested(item, "checkId")) === checkId);
+  if (record === undefined) {
+    return {
+      missing: true,
+      checkVersion: null,
+      subjectDigests: { package: null, artifacts: [], sources: [], inputs: [], claims: [] },
+      scope: {},
+      spans: [],
+      recomputedSubjects: [],
+      violationLists: 0,
+      violationEmptiness: [],
+      witnessTypes: [],
+    };
+  }
+  const digests = isObject(record.subjectDigests) ? record.subjectDigests : {};
+  const scopeSource = isObject(record.scope) ? record.scope : {};
+  const scope: Record<string, string | number | readonly string[] | null> = {};
+  for (const key of fields.scopeSets) {
+    const names = sortedNames(scopeSource[key]);
+    if (names !== null) scope[key] = names;
+  }
+  for (const key of fields.scopeCounts) {
+    const count = scopeCount(scopeSource[key]);
+    if (count !== null) scope[key] = count;
+  }
+  const witnesses = Array.isArray(record.witnesses) ? record.witnesses : [];
+  const witnessTypes: string[] = [];
+  const spans: string[] = [];
+  const recomputedSubjects: string[] = [];
+  const violationEmptiness: boolean[] = [];
+  for (const witness of witnesses) {
+    const span = spanKey(witness);
+    if (span !== null) spans.push(span);
+    const type = textOf(nested(witness, "type"));
+    if (type !== null) witnessTypes.push(type);
+    if (type === "recomputed-digest") {
+      const kind = textOf(nested(witness, "subject", "kind")) ?? "?";
+      const id = textOf(nested(witness, "subject", "id")) ?? "";
+      recomputedSubjects.push(`${kind}:${id}`);
+    }
+    if (type === "relation-violation-list") {
+      const violations = nested(witness, "violations");
+      violationEmptiness.push(Array.isArray(violations) && violations.length === 0);
+    }
+  }
+  return {
+    missing: false,
+    checkVersion: textOf(record.checkVersion),
+    subjectDigests: {
+      package: textOf(digests.package),
+      artifacts: fields.subjectDigests.includes("artifacts")
+        ? subjectDigestSet(digests.artifacts)
+        : [],
+      sources: fields.subjectDigests.includes("sources") ? subjectDigestSet(digests.sources) : [],
+      inputs: fields.subjectDigests.includes("inputs") ? subjectDigestSet(digests.inputs) : [],
+      claims: fields.subjectDigests.includes("claims")
+        ? subjectDigestSet(digests.claims, fields.claimPrefixes, "kind")
+        : [],
+    },
+    scope,
+    spans: [...new Set(spans)].sort(),
+    recomputedSubjects: recomputedSubjects.sort(),
+    violationLists: violationEmptiness.length,
+    violationEmptiness,
+    witnessTypes,
+  };
+}
+
+function describeList(value: readonly string[]): string {
+  return value.length === 0 ? "(none)" : value.join(",");
+}
+
+/**
+ * Compare two views of the same check under the §2.3 required list, quoting both
+ * sides so the batch record is auditable without re-reading the reports.
+ */
+export function compareCheckRecords(
+  label: string,
+  checkId: string,
+  left: CheckRecordView,
+  right: CheckRecordView,
+): string[] {
+  const prefix = `${label} ${checkId}`;
+  if (left.missing || right.missing) {
+    if (left.missing === right.missing) return [];
+    return [`${prefix}: a check record is ${left.missing ? "left" : "right"}-missing`];
+  }
+  const problems: string[] = [];
+  const differs = (name: string, a: string, b: string) => {
+    if (a !== b) problems.push(`${prefix}: ${name} differs: left ${a}, right ${b}`);
+  };
+  differs("checkVersion", String(left.checkVersion), String(right.checkVersion));
+  differs(
+    "subjectDigests.package",
+    left.subjectDigests.package ?? "(absent)",
+    right.subjectDigests.package ?? "(absent)",
+  );
+  for (const key of SUBJECT_DIGEST_FIELDS) {
+    differs(
+      `subjectDigests.${key}`,
+      describeList(left.subjectDigests[key]),
+      describeList(right.subjectDigests[key]),
+    );
+  }
+  for (const key of [
+    ...new Set([...Object.keys(left.scope), ...Object.keys(right.scope)]),
+  ].sort()) {
+    const render = (value: string | number | readonly string[] | null | undefined): string =>
+      value === undefined ? "(absent)" : Array.isArray(value) ? describeList(value) : String(value);
+    differs(`scope.${key}`, render(left.scope[key]), render(right.scope[key]));
+  }
+  // §2.1 lists the ordered witness-type sequence as compared; §2.3 keeps the
+  // payloads as sets/multisets. Both are checked, which is what "the same
+  // witnesses in the same order, compared by content" means in practice.
+  differs("witnesses[].type order", left.witnessTypes.join(">"), right.witnessTypes.join(">"));
+  differs("witnesses[source-span]", describeList(left.spans), describeList(right.spans));
+  differs(
+    "witnesses[recomputed-digest]",
+    describeList(left.recomputedSubjects),
+    describeList(right.recomputedSubjects),
+  );
+  // §2.3 requires exactly one relation-violation-list witness. Two records that
+  // both emit zero (or both emit two) previously agreed; the shape is now a
+  // problem in its own right, on the check that owns it.
+  if (checkId === "pap.check.relation-consistency/1") {
+    for (const [side, view] of [
+      ["left", left],
+      ["right", right],
+    ] as const) {
+      if (view.violationLists !== 1) {
+        problems.push(
+          `${prefix}: the ${side} record carries ${view.violationLists} relation-violation-list witnesses, but §2.3 requires exactly one`,
+        );
+      }
+    }
+  }
+  if (left.violationLists !== right.violationLists) {
+    problems.push(
+      `${prefix}: relation-violation-list count differs: left ${left.violationLists}, right ${right.violationLists}`,
+    );
+  } else if (
+    [...left.violationEmptiness].sort().join() !== [...right.violationEmptiness].sort().join()
+  ) {
+    problems.push(`${prefix}: relation-violation-list emptiness differs`);
+  }
+  return problems;
+}
+
+/**
+ * §2.3 across the independent implementations. The reference is deliberately
+ * excluded: §2.7 makes it a source of expectations rather than a peer, so a
+ * batch that agrees with itself is accepted even where every implementation
+ * reads an ambiguous field the same "wrong" way.
+ */
+export function checkRecordDisagreements(
+  entries: readonly VerifierEntry[],
+  reports: ReadonlyMap<VerifierName, JsonObject>,
+): string[] {
+  const executed = entries.filter(
+    (entry) => entry.verifier !== "reference" && entry.status === "EXECUTED",
+  );
+  if (executed.length < 2) return [];
+  const problems: string[] = [];
+  // §2.3 digest-integrity: the report carries `identities.normalizedInputDigest`
+  // (RFC §8.4 step 5), not a record field, so it is compared here rather than in
+  // the per-record loop below.
+  const normalized = new Map<string, string>();
+  for (const entry of executed) {
+    const value = textOf(
+      nested(reports.get(entry.verifier) ?? {}, "identities", "normalizedInputDigest"),
+    );
+    if (value !== null) normalized.set(entry.verifier, value);
+  }
+  const distinct = new Set(normalized.values());
+  if (distinct.size > 1) {
+    problems.push(
+      `identities.normalizedInputDigest differs: ${[...normalized]
+        .map(([name, value]) => `${name} ${value}`)
+        .join(", ")}`,
+    );
+  }
+  for (const [first, second] of pairsOf(executed)) {
+    for (const checkId of REQUIRED_CHECKS) {
+      problems.push(
+        ...compareCheckRecords(
+          `${first.verifier} vs ${second.verifier}`,
+          checkId,
+          checkRecordView(reports.get(first.verifier) ?? {}, checkId),
+          checkRecordView(reports.get(second.verifier) ?? {}, checkId),
+        ),
+      );
+    }
+  }
+  return problems;
+}
+
+function pairsOf<T>(items: readonly T[]): [T, T][] {
+  const out: [T, T][] = [];
+  for (let first = 0; first < items.length; first += 1) {
+    for (let second = first + 1; second < items.length; second += 1) {
+      const left = items[first];
+      const right = items[second];
+      if (left !== undefined && right !== undefined) out.push([left, right]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -741,6 +1219,7 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
   const byName = new Map<VerifierName, VerifierExecution>();
   for (const execution of options.executions) byName.set(execution.name, execution);
 
+  const pins = options.pins ?? INDEPENDENT_PINS;
   const entries: VerifierEntry[] = [];
   const reports = new Map<VerifierName, JsonObject>();
 
@@ -748,17 +1227,27 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
     const execution = byName.get(name);
     if (execution === undefined) {
       entries.push(
-        notPerformed(name, "report missing: the verifier produced no execution", commit || null),
+        notPerformed(
+          name,
+          "report missing: the verifier produced no execution",
+          commit || null,
+          pins,
+        ),
       );
       continue;
     }
     if (execution.error !== undefined) {
-      entries.push(notPerformed(name, `report missing: ${execution.error}`, commit || null));
+      entries.push(notPerformed(name, `report missing: ${execution.error}`, commit || null, pins));
       continue;
     }
     if (execution.exitCode === null) {
       entries.push(
-        notPerformed(name, "report missing: the verifier produced no exit code", commit || null),
+        notPerformed(
+          name,
+          "report missing: the verifier produced no exit code",
+          commit || null,
+          pins,
+        ),
       );
       continue;
     }
@@ -768,6 +1257,7 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
           name,
           `unexpected exit code ${execution.exitCode}; the PAP verdict exits are 0-4`,
           commit || null,
+          pins,
         ),
       );
       continue;
@@ -776,7 +1266,25 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
     try {
       report = parseVerifierReport(execution.stdout, name);
     } catch (error) {
-      entries.push(notPerformed(name, `report parse failure: ${messageOf(error)}`, commit || null));
+      entries.push(
+        notPerformed(name, `report parse failure: ${messageOf(error)}`, commit || null, pins),
+      );
+      continue;
+    }
+    // Fail closed before anything reads the record: a report that does not match
+    // Appendix C, or a check record that does not match D.5, is recorded as
+    // NOT_PERFORMED here and never reaches the comparison.
+    const schemaProblems = validateVerifierReport(report, name);
+    if (schemaProblems.length > 0) {
+      entries.push(
+        notPerformed(
+          name,
+          `report schema failure: ${schemaProblems.join("; ")}`,
+          commit || null,
+          pins,
+        ),
+      );
+      problems.push(...schemaProblems);
       continue;
     }
     reports.set(name, report);
@@ -784,7 +1292,9 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
     try {
       described = describeExecuted(execution, report, normalized, manifest, commit || null);
     } catch (error) {
-      entries.push(notPerformed(name, `report shape failure: ${messageOf(error)}`, commit || null));
+      entries.push(
+        notPerformed(name, `report shape failure: ${messageOf(error)}`, commit || null, pins),
+      );
       continue;
     }
     entries.push(described.entry);
@@ -896,6 +1406,10 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
   problems.push(...checkDisagreementProblems);
   const checkAgreement = checkDisagreementProblems.length === 0;
 
+  // ODR-PAP-009 §2.3: agreement on outcomes is not agreement on the record.
+  const checkRecordProblems = checkRecordDisagreements(entries, reports);
+  problems.push(...checkRecordProblems);
+
   const independentEntries = entries.filter((entry) => entry.verifier !== "reference");
   const executedIndependent = independentEntries.filter((entry) => entry.status === "EXECUTED");
   const independentVerdictsText = independentEntries
@@ -968,6 +1482,8 @@ export function assembleBatch(options: AssembleOptions): BatchOutcome {
       independentVerdicts,
       integrityAndSourcesAgreement,
       checkAgreement,
+      checkRecordAgreement: checkRecordProblems.length === 0,
+      checkRecordDifferences: checkRecordProblems,
       differences,
       limitations,
     },
@@ -1198,7 +1714,7 @@ export async function fetchArchive(
   tarballDir: string,
   dependencies: ArchiveFetchDependencies = {},
 ): Promise<string> {
-  const destination = path.join(tarballDir, `${pin.name}.tar.gz`);
+  const destination = path.join(tarballDir, `${pinKey(pin)}.tar.gz`);
   if (await exists(destination)) {
     const actual = await sha256File(destination);
     if (actual === pin.tarballSha256) return destination;
@@ -1359,14 +1875,14 @@ async function prepareIndependent(
   await mkdir(tempRoot, { recursive: true });
 
   const archive = await fetchArchive(pin, tarballDir);
-  const extractedDir = path.join(buildRoot, pin.name);
+  const extractedDir = path.join(buildRoot, pinKey(pin));
   await extractArchive(archive, extractedDir);
   const sourceDir =
     pin.sourceSubdir === undefined ? extractedDir : path.join(extractedDir, pin.sourceSubdir);
 
   if (pin.name === "rust") {
     const cargoHome = path.join(cacheRoot, "cargo-home");
-    const targetDir = path.join(buildRoot, "rs-target");
+    const targetDir = path.join(buildRoot, `${pinKey(pin)}-target`);
     await mkdir(cargoHome, { recursive: true });
     const outcome = await runCommand("cargo", ["build", "--release", "--offline"], {
       cwd: sourceDir,
@@ -1392,7 +1908,7 @@ async function prepareIndependent(
   if (pin.name === "go") {
     const gocache = path.join(cacheRoot, "gocache");
     await mkdir(gocache, { recursive: true });
-    const binary = path.join(buildRoot, "pap-go");
+    const binary = path.join(buildRoot, `${pinKey(pin)}-bin`);
     // Hermetic: no toolchain switching and no module/toolchain download. The
     // pinned go.mod requires a Go >= 1.24.13; the CI runner has one.
     const outcome = await runCommand("go", ["build", "-o", binary, pin.buildTarget ?? "."], {
@@ -1434,6 +1950,15 @@ async function prepareIndependent(
     cwd: sourceDir,
     env: { PYTHONPATH: sourceDir, TMPDIR: tempRoot },
   };
+}
+
+/**
+ * Filesystem-safe key for one pin. The name alone collides across phases
+ * (`go` is both a Phase 2a and a Phase 2b pin), and a colliding build root is
+ * silent: the second extraction would simply overwrite the first.
+ */
+function pinKey(pin: IndependentPin): string {
+  return `${pin.id}-${pin.commit.slice(0, 7)}`.replace(/[^A-Za-z0-9._-]/g, "_");
 }
 
 function verifierInvocation(
@@ -1801,6 +2326,7 @@ async function main(): Promise<void> {
     await writeFile(path.join(reportsDir, `${execution.name}.json`), execution.stdout);
   }
 
+  await preloadReportValidators();
   const outcome = assembleBatch({
     now,
     packageDir,

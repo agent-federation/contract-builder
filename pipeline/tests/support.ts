@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
+  assembleBatch,
   INDEPENDENT_PINS,
+  preloadReportValidators,
   REQUIRED_CHECKS,
   VERIFIER_ORDER,
   type AssembleOptions,
+  type BatchOutcome,
   type Verdict,
   type VerifierExecution,
   type VerifierName,
@@ -86,11 +89,17 @@ export function reportFor(
     },
     verdict,
     evaluatedAt: overrides.evaluatedAt ?? NOW,
+    // Every field Appendix C requires. The batch validates this report against the
+    // schema before comparing, so an under-filled fixture is now a schema failure
+    // rather than a silently-passing test.
     identities: {
       packageIdentity: overrides.identity ?? IDENTITY,
       artifacts: [],
       sources: [],
+      normalizedInputDigest: `sha256:${"8".repeat(64)}`,
+      extensionClosureDigest: `sha256:${"9".repeat(64)}`,
       checkerIdentity: `sha256:${"7".repeat(64)}`,
+      verificationRecordIdentity: `sha256:${"6".repeat(64)}`,
     },
     package: {
       identity: overrides.identity ?? IDENTITY,
@@ -106,7 +115,16 @@ export function reportFor(
     dimensions: {
       integrity: { package: "PASS", artifacts: "PASS" },
       sources: { availability: "PASS", integrity: "PASS" },
-      trust: { policyDecision: "NOT_EVALUATED" },
+      signature: { validity: "NOT_EVALUATED" },
+      trust: {
+        policyDecision: "NOT_EVALUATED",
+        signerIdentity: "NOT_EVALUATED",
+        checkerRecognition: "NOT_EVALUATED",
+        profileRecognition: "NOT_EVALUATED",
+      },
+      humanReview: { status: "NOT_APPLICABLE" },
+      semanticTruth: "NOT_EVALUATED",
+      legalEnforceability: "NOT_EVALUATED",
       checks: {
         results: REQUIRED_CHECKS.map((checkId) => ({
           checkId,
@@ -115,13 +133,35 @@ export function reportFor(
         })),
       },
     },
-    checks:
-      name === "reference"
-        ? REQUIRED_CHECKS.map((checkId) => ({
-            checkId,
-            outcome: checks[checkId],
-          }))
-        : [],
+    coverage: {
+      requiredChecks: [...REQUIRED_CHECKS],
+      checksEvaluated: 0,
+      checksPassed: 0,
+      checksFailed: 0,
+      checksUnsupported: 3,
+      checksNotEvaluated: 0,
+      requiredDimensions: ["integrity", "sources", "checks"],
+      dimensionsEvaluated: 3,
+      full: true,
+    },
+    limitations: [],
+    diagnostics: [],
+    // A complete D.5 record, which is what the batch now validates before it
+    // compares. An under-filled record is a schema failure, not a quiet witness.
+    checks: REQUIRED_CHECKS.map((checkId) => ({
+      checkId,
+      checkVersion: "1",
+      subjectDigests: { package: `sha256:${"5".repeat(64)}` },
+      scope: { artifacts: [], sources: [], bindings: 0, entities: 0, edges: 0 },
+      checker: { id, version, implementationDigest },
+      outcome: checks[checkId],
+      // RFC §8.2: one relation-violation-list per record, even when empty.
+      witnesses:
+        checkId === "pap.check.relation-consistency/1"
+          ? [{ type: "relation-violation-list", violations: [] }]
+          : [],
+      diagnostics: [],
+    })),
   };
 }
 
@@ -153,6 +193,18 @@ export function executionsForPaths(packageDir: string, policyPath: string): Veri
       name === "reference" ? 0 : 4,
     ),
   );
+}
+
+/**
+ * The batch validates reports against Appendix C/D.5 before comparing them, and
+ * `assembleBatch` is synchronous. Tests assemble batches directly, so the
+ * schemas are compiled once here, at module load, on the same footing as the CLI.
+ */
+export const validatorsReady: Promise<void> = preloadReportValidators();
+
+export async function assembleValidated(options: AssembleOptions): Promise<BatchOutcome> {
+  await validatorsReady;
+  return assembleBatch(options);
 }
 
 export function optionsWith(executions: readonly VerifierExecution[]): AssembleOptions {
