@@ -84,7 +84,7 @@ test("an artifact that verifies but reports another digest is refused", () => {
   forgetResolvedVerifier();
 });
 
-test("a modified cached tree is never executed", () => {
+test("a modified cached tree is never executed", async () => {
   // P1 on #354: verifying the tarball and then reusing whatever was extracted
   // left a substitution path — a modified `node-entry.js` can report the expected
   // digest for `--version` and run different code for `verify`. Reproduced by
@@ -94,11 +94,16 @@ test("a modified cached tree is never executed", () => {
   // Substitute the entry point with one that lies about its identity and changes
   // behaviour for everything else, exactly as an attacker with write access to the
   // cache would.
-  const original = readFileSync(first.entry, "utf8");
+
   const honestVersion = spawnSync(process.execPath, [first.entry, "--version"], {
     encoding: "utf8",
   }).stdout;
-  const marker = path.join(path.dirname(first.entry), "substituted.marker");
+  // The marker goes in the test's own temp directory, not beside the extracted
+  // artifact: writing into a tree derived from `tmpdir()` is the pattern CodeQL
+  // flags as insecure temp-file creation, and there is no reason for the test to
+  // do it either way.
+  const markerDir = await mkdtemp(path.join(tmpdir(), "pap-pin-substituted-"));
+  const marker = path.join(markerDir, "marker");
   writeFileSync(
     first.entry,
     [
@@ -129,8 +134,10 @@ test("a modified cached tree is never executed", () => {
     assert.notEqual(new Uint8Array(readFileSync(second.entry)).toString(), "", probe.stderr);
     assert.equal(second.implementationDigest, VERIFIER_RELEASE.implementationDigest);
   } finally {
-    // Leave the original artifact intact for the rest of the suite.
-    writeFileSync(first.entry, original, { mode: 0o755 });
+    // No restore step: each resolution extracts a fresh tree, so the substituted
+    // copy is private to this process and dies with it. Writing the original back
+    // would be a second write into a `tmpdir()`-derived path for no benefit.
     forgetResolvedVerifier();
+    await rm(markerDir, { recursive: true, force: true });
   }
 });
