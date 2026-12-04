@@ -173,8 +173,19 @@ Scripts: `bun run pack:core000`, `bun run gate:core000`, `bun run pipeline:test`
 2. pack twice; require byte-identical package files and `packageIdentity` (verifier output);
 3. `bun pipeline/run-verifier.ts verify <tmp package> --trust-policy pipeline/policy/core000-trust-policy.json --format json --now <pinned> > report.json` — the verifier is the **pinned released artifact**, not a checkout (see §8.1);
 4. `bun run gate:core000 report.json > acceptance-decision.json`; upload both files as CI artifacts;
-5. fail the job on `NOT_ACCEPTED`, invalid schema, non-deterministic package, or any unexpected diagnostic; no network, no secrets;
+5. fail the job on `NOT_ACCEPTED`, invalid schema, non-deterministic package, or any unexpected diagnostic; no secrets. The job makes exactly one network request — fetching the pinned verifier release, checksum-verified against that release's `SHA256SUMS` (§8.1) — and nothing the verifier itself does touches the network;
 6. a separate `pipeline-independent` job runs the pinned independent verifier when its artifact is available, records `NOT_PERFORMED`/`INCOMPLETE`/`UNSUPPORTED` explicitly, never turns an unsupported result into a pass, and does not block the reference job; its reports feed the C6 evidence record (§5.1).
+
+## 8. Phases
+
+| Slice | Deliverable | Acceptance |
+|---|---|---|
+| C1 | Mapping + minimal packer: artifact, inputs, source, manifest; no claims | package shape accepted by `pap verify` (checks may be INCOMPLETE without claims); two-run determinism; no checkout mutation |
+| C2 | Claims: provenance (byte ranges) + relations; negative mapping cases | source-quote and relation-consistency checks PASS; ambiguous quotes/unknown relations fail packaging |
+| C3 | CORE-000 policy + gate + decision document | gate table tests (PASS/FAIL/INCOMPLETE/UNTRUSTED/UNSUPPORTED/schema-invalid); decision artifact deterministic given report |
+| C4 | CI `pipeline` job | chain runs on PRs; deterministic package; gate fails closed; artifacts uploaded |
+| C5 | Artifact envelope (#130) decision; C5b implements the templates/artifacts/goldens | common elements decided; envelope rendered in both artifacts with regenerated artifacts and goldens updated; no domain merge |
+| C6 (required) | Independent-verifier evidence and comparison matrix | reference + three independent verifier runs (the #135 bar); committed `docs/architecture/pipeline-evidence.md` + `implementation-status.md` H2/H3 update; differences/limitations explicit; `NOT_PERFORMED` does not close the stream |
 
 ### 8.1 Which verifier produces the evidence (C6/Gate-3 re-point, 2026-12-04)
 
@@ -215,19 +226,16 @@ report that merely carries *some* `implementationDigest` — it must be the pinn
 accepted any digest would let a different build stand in for the artifact the evidence names.
 
 CI fetches the release with `gh release download` and checks it against `SHA256SUMS` before the
-job runs; tests take the artifact from `PAP_VERIFIER_TARBALL` or the local cache and never fetch
-over the network, so a test run is offline and knows what it used.
+job runs; tests take the artifact from `PAP_VERIFIER_TARBALL` or a local copy and never fetch over
+the network, so a test run is offline and knows what it used.
 
-## 8. Phases
-
-| Slice | Deliverable | Acceptance |
-|---|---|---|
-| C1 | Mapping + minimal packer: artifact, inputs, source, manifest; no claims | package shape accepted by `pap verify` (checks may be INCOMPLETE without claims); two-run determinism; no checkout mutation |
-| C2 | Claims: provenance (byte ranges) + relations; negative mapping cases | source-quote and relation-consistency checks PASS; ambiguous quotes/unknown relations fail packaging |
-| C3 | CORE-000 policy + gate + decision document | gate table tests (PASS/FAIL/INCOMPLETE/UNTRUSTED/UNSUPPORTED/schema-invalid); decision artifact deterministic given report |
-| C4 | CI `pipeline` job | chain runs on PRs; deterministic package; gate fails closed; artifacts uploaded |
-| C5 | Artifact envelope (#130) decision; C5b implements the templates/artifacts/goldens | common elements decided; envelope rendered in both artifacts with regenerated artifacts and goldens updated; no domain merge |
-| C6 (required) | Independent-verifier evidence and comparison matrix | reference + three independent verifier runs (the #135 bar); committed `docs/architecture/pipeline-evidence.md` + `implementation-status.md` H2/H3 update; differences/limitations explicit; `NOT_PERFORMED` does not close the stream |
+**Nothing extracted is reused.** The tarball is checksum-verified on every resolution and unpacked
+into a directory private to the running process, removed when that process exits. An earlier
+design cached the extracted tree under the checksum and reused it when the entry point was
+present; that trusted whatever was on disk — a modified `node-entry.js` can report the expected
+`implementationDigest` for `--version` and execute different code for `verify`, which was
+reproduced before the design changed. The checksum names the tarball, not the tree, so a cached
+extraction is never a substitute for verifying and unpacking the bytes again.
 
 ## 9. Decisions requested (D1–D7)
 

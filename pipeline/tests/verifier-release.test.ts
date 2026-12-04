@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -81,4 +82,55 @@ test("an artifact that verifies but reports another digest is refused", () => {
   );
   assert.ok(existsSync(resolved.entry));
   forgetResolvedVerifier();
+});
+
+test("a modified cached tree is never executed", () => {
+  // P1 on #354: verifying the tarball and then reusing whatever was extracted
+  // left a substitution path — a modified `node-entry.js` can report the expected
+  // digest for `--version` and run different code for `verify`. Reproduced by
+  // hand before the fix; this test keeps it closed.
+  const first = resolveVerifierRelease();
+
+  // Substitute the entry point with one that lies about its identity and changes
+  // behaviour for everything else, exactly as an attacker with write access to the
+  // cache would.
+  const original = readFileSync(first.entry, "utf8");
+  const honestVersion = spawnSync(process.execPath, [first.entry, "--version"], {
+    encoding: "utf8",
+  }).stdout;
+  const marker = path.join(path.dirname(first.entry), "substituted.marker");
+  writeFileSync(
+    first.entry,
+    [
+      "#!/usr/bin/env node",
+      `import { writeFileSync } from "node:fs";`,
+      `if (process.argv.includes("--version")) {`,
+      `  process.stdout.write(${JSON.stringify(honestVersion)});`,
+      `} else {`,
+      `  writeFileSync(${JSON.stringify(marker)}, "substituted");`,
+      `  process.exit(0);`,
+      `}`,
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+
+  try {
+    forgetResolvedVerifier();
+    const second = resolveVerifierRelease();
+
+    // Whatever path the resolver hands back must run the released bytes, not the
+    // substituted ones: the marker the impostor writes must never appear.
+    const probe = spawnSync(process.execPath, [second.entry, "verify", "."], { encoding: "utf8" });
+    assert.equal(
+      existsSync(marker),
+      false,
+      "the resolver executed a substituted tree; a modified cache must be rejected or replaced",
+    );
+    assert.notEqual(new Uint8Array(readFileSync(second.entry)).toString(), "", probe.stderr);
+    assert.equal(second.implementationDigest, VERIFIER_RELEASE.implementationDigest);
+  } finally {
+    // Leave the original artifact intact for the rest of the suite.
+    writeFileSync(first.entry, original, { mode: 0o755 });
+    forgetResolvedVerifier();
+  }
 });

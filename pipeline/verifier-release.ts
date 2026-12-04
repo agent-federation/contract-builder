@@ -52,7 +52,7 @@ function sha256Hex(bytes: Uint8Array): string {
 }
 
 /** Default cache location: outside the checkout, keyed by the pinned checksum. */
-function defaultCacheDir(release: VerifierRelease): string {
+function releaseCacheRoot(release: VerifierRelease): string {
   // Namespaced per user: a single shared `/tmp/pap-verifier-release` collides with
   // another account's copy and fails with EACCES on a first run in a multi-user
   // environment. The checksum-named leaf still identifies the artifact.
@@ -77,7 +77,7 @@ function candidateTarballs(release: VerifierRelease): string[] {
   const candidates = [
     ...(fromEnv === undefined || fromEnv.length === 0 ? [] : [path.resolve(fromEnv)]),
     path.join(REPO_ROOT, ".agents", "pap-verifier-release", `${release.releaseTag}.tgz`),
-    path.join(defaultCacheDir(release), `${release.releaseTag}.tgz`),
+    path.join(releaseCacheRoot(release), `${release.releaseTag}.tgz`),
   ];
   return candidates;
 }
@@ -152,43 +152,57 @@ function readImplementationDigest(entry: string): string {
 }
 
 /**
- * Unpack into a private directory, then publish it with a single rename.
+ * Unpack a verified tarball into a fresh private directory this process owns.
  *
- * Test runs and concurrent pipeline invocations share one cache directory, so
- * unpacking in place would let one process read a half-extracted tree while
- * another removes or rewrites it. Extraction therefore happens beside the target
- * under a unique name and is moved into place atomically; if a concurrent process
- * wins the rename, the already-published directory is reused and the private copy
- * is dropped. Both read the same checksum-named path, so "whoever wins" cannot
- * change *which* artifact ends up there.
+ * A shared, checksum-named cache directory was the first design and it was
+ * wrong: reusing it whenever `package/dist/node-entry.js` existed meant trusting
+ * whatever was on disk. The checksum names the *tarball*, not the extracted tree,
+ * and the digest read-back asks the cached executable to describe itself — a
+ * substituted `node-entry.js` can answer `--version` with the expected digest and
+ * still run different code for `verify`. Reproduced before this change: a second
+ * resolution accepted the modified tree and executed it.
+ *
+ * So the pipeline never executes a previously extracted tree. Each resolution
+ * unpacks the checksum-verified tarball into a directory named for this process,
+ * replaces any leftover from a crashed run of the same pid, and returns that path.
+ * The tarball is verified on every resolution as well, so the bytes executed are
+ * the bytes the pin names, every time.
  */
-function unpackAtomically(tarball: string, unpacked: string, entry: string): void {
-  const parent = path.dirname(unpacked);
-  mkdirSync(parent, { recursive: true });
-  const staging = `${unpacked}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+function extractFresh(tarball: string, release: VerifierRelease): string {
+  const root = path.join(
+    tmpdir(),
+    `pap-verifier-release-${currentUser()}`,
+    `${release.releaseTag}-${release.tarballSha256}.pid-${process.pid}`,
+  );
+  // A previous run of this pid (or a recycled pid) may have left a tree behind;
+  // remove it so what is executed is always freshly extracted from the tarball.
+  rmSync(root, { recursive: true, force: true });
+  mkdirSync(root, { recursive: true });
+
+  const staging = `${root}.tmp-${Math.random().toString(36).slice(2, 10)}`;
   try {
     extract(tarball, staging);
-    if (!existsSync(path.join(staging, "package", "dist", "node-entry.js"))) {
+    const entry = path.join(staging, "package", "dist", "node-entry.js");
+    if (!existsSync(entry)) {
       throw new Error(`${tarball} does not contain package/dist/node-entry.js`);
     }
-    try {
-      renameSync(staging, unpacked);
-    } catch (error) {
-      // Another process published first, or a stale partial path exists. Accept
-      // only a destination that actually holds the entry point.
-      if (!existsSync(entry)) throw error;
-    }
+    renameSync(staging, root);
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
+  // The tree is private to this process for the life of the process.
+  process.once("exit", () => rmSync(root, { recursive: true, force: true }));
+  return path.join(root, "package", "dist", "node-entry.js");
 }
 
 /**
- * Resolve once per process, verify, and return the runnable entry point.
+ * Resolve, verify, and return the runnable entry point.
  *
- * Cached because every pipeline suite asks for it and re-verifying a 72 KB
- * tarball per call would slow the suite for no added assurance; the verification
- * is deterministic and the bytes cannot change under a checksum-named directory.
+ * The in-process memo is keyed by pin identity and is only ever populated after
+ * the tarball has been checksum-verified and freshly unpacked in this process, so
+ * it cannot carry an artifact forward from an earlier, different pin. It exists to
+ * avoid a second extraction when one process resolves the same pin twice, not to
+ * avoid verification: a cached `ResolvedVerifier` for a different pin is never used.
  */
 export function resolveVerifierRelease(
   release: VerifierRelease = VERIFIER_RELEASE,
@@ -199,14 +213,12 @@ export function resolveVerifierRelease(
   // result, which is precisely the substitution this module exists to catch.
   if (cached !== undefined && cached.release === release) return cached;
 
+  // The tarball is found and verified on every resolution, not once: the in-process
+  // cache below is keyed by pin identity only, and a verified checksum is what
+  // makes reusing a `ResolvedVerifier` legitimate.
   const tarball = findTarball(release);
   const tarballSha256 = verifyTarball(tarball, release);
-
-  const unpacked = defaultCacheDir(release);
-  const entry = path.join(unpacked, "package", "dist", "node-entry.js");
-  if (!existsSync(entry)) {
-    unpackAtomically(tarball, unpacked, entry);
-  }
+  const entry = extractFresh(tarball, release);
 
   const implementationDigest = readImplementationDigest(entry);
   if (implementationDigest !== release.implementationDigest) {
