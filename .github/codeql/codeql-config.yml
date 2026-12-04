@@ -1,0 +1,26 @@
+# CodeQL configuration.
+#
+# The analysis runs the `security-extended` suite from `.github/workflows/codeql.yml`.
+# Exclusions are declared here, in one reviewed file, rather than as per-site
+# suppressions scattered through the code — so each one is visible at review time
+# and carries its reason next to it.
+name: "CodeQL configuration"
+
+paths-ignore:
+  # One file, one query family, one reason.
+  #
+  # `js/insecure-temporary-file` fires three times on the pin regression test
+  # because the test *performs the attack it checks for*: it overwrites the entry
+  # point inside an extracted artifact tree, and then asserts that the resolver
+  # never executes the result. There is no way to write that test without writing
+  # there — three rewrites and an inline `lgtm` suppression were tried and did not
+  # remove the write, which is the test's subject.
+  #
+  # The production half of the same finding was fixed, not excluded:
+  # `pipeline/verifier-release.ts` extracts into an owner-only tree (0700 dirs /
+  # 0600 files) and hardens the per-user namespace even when it already exists.
+  # That file stays under analysis.
+  #
+  # Scope: exactly this file. Other tests and fixtures remain analysed — a new
+  # finding anywhere else in `tests/` will still be reported.
+  - "pipeline/tests/verifier-release.test.ts"

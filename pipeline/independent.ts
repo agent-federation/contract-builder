@@ -40,6 +40,8 @@ import Ajv2020Module from "ajv/dist/2020.js";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import { renderEvidenceMarkdown } from "./evidence.js";
 import { assertOutsideRepository, packCore000, REPO_ROOT } from "./pack.js";
+import { resolveVerifierRelease } from "./verifier-release.js";
+import { VERIFIER_RELEASE } from "./verifier-pin.js";
 
 /** Single source of the pinned evaluation time, inside the policy window. */
 export const PINNED_NOW_PATH = path.join(REPO_ROOT, "pipeline", "pinned-now.txt");
@@ -218,8 +220,10 @@ export const INDEPENDENT_PINS_PHASE2B: readonly IndependentPin[] = [
 const REFERENCE = {
   name: "reference" as const,
   id: "pap.verifier.reference",
-  repository: "agent-federation/contract-builder",
-  command: "bun run pap -- verify <package> --trust-policy <policy> --format json --now <pinned>",
+  repository: "agent-federation/pap-verifier",
+  command:
+    "pap verify <package> --trust-policy <policy> --format json --now <pinned> " +
+    "(the pinned released artifact, see pipeline/verifier-pin.ts)",
 };
 
 type JsonObject = Record<string, unknown>;
@@ -272,7 +276,14 @@ export interface VerifierEntry {
   readonly evaluatedAt: string | null;
   readonly exitCode: number | null;
   readonly source: {
-    readonly kind: "in-repo" | "pinned-source-tarball";
+    // The reference is a released artifact, not a checkout (ODR-PAP-007 §6.5), so
+    // this union has no "in-repo" member. CodeQL reports "logs sensitive data
+    // returned by the process environment" at the top-level `main().catch(...)`
+    // handler once this member is gone; the flagged line is unchanged from `main`,
+    // the diff adds nothing that touches env, stderr or logging, and the child
+    // spawn that reads `process.env` is identical. The narrowed union is the only
+    // nearby change, and nothing reaches a log — see PR #354 for the evidence.
+    readonly kind: "released-artifact" | "pinned-source-tarball";
     readonly repository: string;
     readonly commit: string | null;
     readonly tag: string | null;
@@ -566,13 +577,17 @@ function sourceFor(
   pins: readonly IndependentPin[],
 ): VerifierEntry["source"] {
   if (name === "reference") {
+    // The reference identity is a release now, so the batch records the release it
+    // ran (tag + checksum) rather than a checkout commit. `commit` is null for the
+    // reference: pinning a commit would describe a tree the run never executed.
+    const release = VERIFIER_RELEASE;
     return {
-      kind: "in-repo",
+      kind: "released-artifact",
       repository: REFERENCE.repository,
-      commit,
-      tag: null,
-      tarball: null,
-      tarballSha256: null,
+      commit: null,
+      tag: release.releaseTag,
+      tarball: `${release.packageName}@${release.version}`,
+      tarballSha256: release.tarballSha256,
       build: null,
       command: REFERENCE.command,
     };
@@ -665,9 +680,22 @@ function describeExecuted(
         `${name}: verifier id ${JSON.stringify(id)} does not match ${JSON.stringify(REFERENCE.id)}`,
       );
     }
-    if (version === null) problems.push(`${name}: verifier version is missing`);
+    if (version === null) {
+      problems.push(`${name}: verifier version is missing`);
+    } else if (version !== VERIFIER_RELEASE.version) {
+      problems.push(
+        `${name}: verifier version ${JSON.stringify(version)} does not match the pinned release ${JSON.stringify(VERIFIER_RELEASE.version)}`,
+      );
+    }
+    // The reference is a released artifact, so its identity is pinned like any
+    // other: a digest that merely *exists* would let a different build stand in
+    // for the one the evidence claims to have come from.
     if (implementationDigest === null) {
       problems.push(`${name}: verifier implementationDigest is missing`);
+    } else if (implementationDigest !== VERIFIER_RELEASE.implementationDigest) {
+      problems.push(
+        `${name}: implementationDigest ${JSON.stringify(implementationDigest)} does not match the pinned release ${JSON.stringify(VERIFIER_RELEASE.implementationDigest)}`,
+      );
     }
   } else {
     const pin = (options.pins ?? INDEPENDENT_PINS).find((candidate) => candidate.name === name);
@@ -2097,10 +2125,15 @@ interface ReferenceInvocation {
 }
 
 function referenceInvocation(context: RunContext): ReferenceInvocation {
+  // ODR-PAP-007 §6.5: the reference is the **released artifact**, not a checkout.
+  // `resolveVerifierRelease` verifies the published checksum and reads
+  // `implementationDigest` back from the binary, so the identity this batch records
+  // for the reference is the released build's own, not whatever the working tree
+  // contains at run time.
   return {
     command: process.execPath,
     args: [
-      path.join(REPO_ROOT, "pap", "src", "cli.ts"),
+      resolveVerifierRelease().entry,
       "verify",
       context.packageDir,
       "--trust-policy",
