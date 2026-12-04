@@ -416,7 +416,7 @@ const Ajv2020 = Ajv2020Module as unknown as new (
   options: Record<string, unknown>,
 ) => import("ajv").default;
 
-const SCHEMA_DIR = path.join(REPO_ROOT, "pap", "schemas");
+const SCHEMA_DIR = path.join(REPO_ROOT, "pipeline", "schemas");
 const REPORT_SCHEMA_ID = "urn:pap:0.1:verification-report";
 const CHECK_RECORD_SCHEMA_ID = "urn:pap:0.1:check-record";
 

@@ -188,7 +188,7 @@ test("CORE-000 policy is a complete, schema-valid Appendix B instance", async ()
   const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
   ajv.addSchema(
     JSON.parse(
-      await readFile(path.join(root, "pap", "schemas", "trust-policy.schema.json"), "utf8"),
+      await readFile(path.join(root, "pipeline", "schemas", "trust-policy.schema.json"), "utf8"),
     ),
   );
   const validate = ajv.getSchema("urn:pap:0.1:trust-policy");
@@ -861,5 +861,18 @@ test("the gate has no verifier implementation dependency", async () => {
     false,
     "gate.ts must consume the report, not pap/src",
   );
-  assert.match(source, /pap", "schemas"/, "schemas are read as data");
+  // The schemas are vendored into this repository rather than read from the
+  // verifier's directory or its npm package: the gate must keep validating the
+  // Appendix C contract offline and must not change meaning when a verifier
+  // version is installed or upgraded (ODR-PAP-007 §6.6, issue #349).
+  assert.match(
+    source,
+    /join\(REPO_ROOT, "pipeline", "schemas"\)/,
+    "schemas are read as data from the vendored copy",
+  );
+  assert.doesNotMatch(
+    source,
+    /pap\W+schemas/,
+    "gate.ts must not point at the verifier's schemas directory",
+  );
 });
