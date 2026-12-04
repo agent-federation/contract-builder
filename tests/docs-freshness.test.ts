@@ -23,7 +23,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -276,12 +276,18 @@ async function walkTypeScriptFiles(projectRoot: string, relativeRoot: string): P
   const rootPath = path.join(projectRoot, relativeRoot);
   // A missing root is a finding, not an empty scan. Without this, renaming or deleting a
   // scanned directory would silently shrink the diagnostic scan while the check stayed green.
+  // The check is the traversal itself, not a separate `access()` probe: a probe would be a
+  // second syscall racing the walk (TOCTOU) and would have to swallow every error, including
+  // EACCES, which would then be reported as "missing". Only ENOENT is converted; anything else
+  // propagates with its own cause.
   try {
-    await access(rootPath);
-  } catch {
-    throw new Error(`docs-freshness: scanned source root is missing: ${relativeRoot}`);
+    await visit(rootPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`docs-freshness: scanned source root is missing: ${relativeRoot}`);
+    }
+    throw error;
   }
-  await visit(rootPath);
   return out.sort();
 }
 
