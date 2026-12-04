@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -189,6 +190,58 @@ function tighten(dir: string): void {
   }
 }
 
+/**
+ * Create the per-user namespace, or harden an existing one, and prove the result.
+ *
+ * `mkdirSync(dir, { mode })` applies its mode only when it *creates* the
+ * directory; an existing directory keeps whatever permissions it has. That is not
+ * a detail — an earlier revision of this module created this predictable path with
+ * the default umask (`0775`), so on upgrade the new call succeeds and leaves the
+ * old group-writable namespace in place. A writable parent lets another local
+ * account add, replace or remove entries under it while extraction runs, which
+ * defeats the point of tightening the tree inside.
+ *
+ * So the directory is inspected rather than assumed: `lstat` (no symlink
+ * following — a symlinked namespace could point anywhere), the owner must be this
+ * uid, it must be a directory, and the mode is set to `0700` even when it already
+ * existed. Every condition that cannot be met fails closed: an environment where
+ * another account owns or can reach the extraction path is not one to run a
+ * verifier in.
+ */
+function ensurePrivateNamespace(namespace: string): void {
+  let created = true;
+  try {
+    mkdirSync(namespace, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    created = false;
+  }
+
+  const stat = lstatSync(namespace);
+  if (!stat.isDirectory()) {
+    throw new Error(
+      `refusing to use ${namespace}: it exists and is not a directory (mode ${(stat.mode & 0o777).toString(8)})`,
+    );
+  }
+  if (stat.uid !== process.getuid?.()) {
+    throw new Error(
+      `refusing to use ${namespace}: it is owned by uid ${stat.uid}, not ${process.getuid?.()}. ` +
+        `The verifier only runs from a directory this account controls.`,
+    );
+  }
+  if (!created || (stat.mode & 0o777) !== 0o700) {
+    // Existing (possibly group-writable) or freshly created under a permissive
+    // umask: set it explicitly and do not trust the call to have done so.
+    chmodSync(namespace, 0o700);
+  }
+  const mode = lstatSync(namespace).mode & 0o777;
+  if (mode !== 0o700) {
+    throw new Error(
+      `refusing to use ${namespace}: mode is ${mode.toString(8)} after hardening, expected 700`,
+    );
+  }
+}
+
 function extractFresh(tarball: string, release: VerifierRelease): string {
   // 0700 on the namespace directory and on each extraction root: only this user
   // may read or write what gets executed. Without it `mkdir` produces
@@ -201,7 +254,7 @@ function extractFresh(tarball: string, release: VerifierRelease): string {
     namespace,
     `${release.releaseTag}-${release.tarballSha256}.pid-${process.pid}`,
   );
-  mkdirSync(namespace, { recursive: true, mode: 0o700 });
+  ensurePrivateNamespace(namespace);
   // A previous run of this pid (or a recycled pid) may have left a tree behind;
   // remove it so what is executed is always freshly extracted from the tarball.
   rmSync(root, { recursive: true, force: true });

@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { forgetResolvedVerifier, resolveVerifierRelease } from "../verifier-release.js";
@@ -146,5 +156,65 @@ test("a modified cached tree is never executed", async () => {
     // would be a second write into a `tmpdir()`-derived path for no benefit.
     forgetResolvedVerifier();
     await rm(markerDir, { recursive: true, force: true });
+  }
+});
+
+test("a pre-existing world-writable namespace is hardened, not inherited", async () => {
+  // P1 on #354: `mkdirSync(dir, { mode: 0o700 })` applies the mode only when it
+  // creates the directory. The previous revision created the predictable namespace
+  // with the default umask, so on upgrade an existing 0775 directory stayed 0775
+  // and another local account could manipulate entries under it.
+  const previous = process.env.PAP_VERIFIER_TARBALL;
+  assert.ok(previous !== undefined, "the suite runs with PAP_VERIFIER_TARBALL set");
+  const isolatedTmp = await mkdtemp(path.join(tmpdir(), "pap-pin-namespace-"));
+
+  const user = userInfo().username;
+  const namespace = path.join(isolatedTmp, `pap-verifier-release-${user}`);
+  mkdirSync(namespace, { mode: 0o775 });
+  chmodSync(namespace, 0o775);
+  assert.equal(lstatSync(namespace).mode & 0o777, 0o775, "precondition: insecure namespace");
+
+  // Point tmpdir() at the isolated root for this process.
+  const realTmpdir = process.env.TMPDIR;
+  process.env.TMPDIR = isolatedTmp;
+  forgetResolvedVerifier();
+  try {
+    const resolved = resolveVerifierRelease();
+
+    const mode = lstatSync(namespace).mode & 0o777;
+    assert.equal(mode, 0o700, "an existing group-writable namespace must be hardened to 0700");
+    assert.equal(resolved.entry.startsWith(namespace), true);
+    assert.equal(
+      lstatSync(path.dirname(path.dirname(path.dirname(resolved.entry)))).mode & 0o777,
+      0o700,
+      "the per-process root is private too",
+    );
+  } finally {
+    if (realTmpdir === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = realTmpdir;
+    forgetResolvedVerifier();
+    await rm(isolatedTmp, { recursive: true, force: true });
+  }
+});
+
+test("a namespace that is not a directory is refused", async () => {
+  const isolatedTmp = await mkdtemp(path.join(tmpdir(), "pap-pin-notdir-"));
+  const namespace = path.join(isolatedTmp, `pap-verifier-release-${userInfo().username}`);
+  writeFileSync(namespace, "not a directory", { mode: 0o700 });
+
+  const realTmpdir = process.env.TMPDIR;
+  process.env.TMPDIR = isolatedTmp;
+  forgetResolvedVerifier();
+  try {
+    assert.throws(
+      () => resolveVerifierRelease(),
+      /it exists and is not a directory/,
+      "a namespace that is not a directory must fail closed",
+    );
+  } finally {
+    if (realTmpdir === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = realTmpdir;
+    forgetResolvedVerifier();
+    await rm(isolatedTmp, { recursive: true, force: true });
   }
 });
