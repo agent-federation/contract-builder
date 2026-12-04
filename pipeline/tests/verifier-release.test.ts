@@ -4,11 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import {
-  forgetResolvedVerifier,
-  resolveVerifierRelease,
-  stageTarball,
-} from "../verifier-release.js";
+import { forgetResolvedVerifier, resolveVerifierRelease } from "../verifier-release.js";
 import { VERIFIER_RELEASE } from "../verifier-pin.js";
 
 /**
@@ -85,20 +81,4 @@ test("an artifact that verifies but reports another digest is refused", () => {
   );
   assert.ok(existsSync(resolved.entry));
   forgetResolvedVerifier();
-});
-
-test("staging copies the verified tarball for the CI artifact cache", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "pap-pin-stage-"));
-  try {
-    const staged = stageTarball(dir);
-    assert.ok(existsSync(staged));
-    assert.equal(
-      readFileSync(staged).equals(readFileSync(resolveVerifierRelease().tarball)),
-      true,
-      "the staged copy is byte-identical to the verified artifact",
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-    forgetResolvedVerifier();
-  }
 });

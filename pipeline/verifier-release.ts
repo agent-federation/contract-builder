@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -174,20 +174,6 @@ export function resolveVerifierRelease(
 
   cached = { entry, tarball, tarballSha256, implementationDigest, release };
   return cached;
-}
-
-/** Copy the resolved tarball to a chosen directory (CI stages it for the artifacts cache). */
-export function stageTarball(
-  destinationDir: string,
-  release: VerifierRelease = VERIFIER_RELEASE,
-): string {
-  const resolved = resolveVerifierRelease(release);
-  mkdirSync(destinationDir, { recursive: true });
-  const target = path.join(destinationDir, `${release.releaseTag}.tgz`);
-  if (path.resolve(target) !== path.resolve(resolved.tarball)) {
-    writeFileSync(target, readFileSync(resolved.tarball));
-  }
-  return target;
 }
 
 /** Test seam: forget the cached resolution so a failure path can be exercised. */

@@ -201,6 +201,19 @@ Three properties hold, and each one is the reason for the module that enforces i
    and a `70` (internal) exit code. It never falls back to a checkout, because then the record
    would not say which verifier produced it — the ambiguity this re-point exists to remove.
 
+**What is re-pointed.** All three consumers, not just the gate:
+
+| Consumer | Re-pointed to |
+|---|---|
+| the `pipeline` CI job and `pipeline/tests/{pack,gate,package-fail-closed}` | `pipeline/run-verifier.ts` → the released entry |
+| the C6 batch (`pipeline/independent.ts`) reference execution | the released entry directly |
+| the C6 batch's recorded reference identity | the pin's `releaseTag` + `tarballSha256` + `implementationDigest` (`kind: "released-artifact"`) |
+
+The last row matters as much as the first two: once the reference is a release, the batch can no
+longer *record* it as `in-repo` with a checkout commit, and it can no longer accept a reference
+report that merely carries *some* `implementationDigest` — it must be the pinned one. A batch that
+accepted any digest would let a different build stand in for the artifact the evidence names.
+
 CI fetches the release with `gh release download` and checks it against `SHA256SUMS` before the
 job runs; tests take the artifact from `PAP_VERIFIER_TARBALL` or the local cache and never fetch
 over the network, so a test run is offline and knows what it used.
