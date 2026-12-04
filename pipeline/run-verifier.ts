@@ -30,12 +30,16 @@ function main(): number {
     return 70;
   }
 
+  // `stdio: "inherit"` rather than capturing and re-writing the streams: this
+  // wrapper does not inspect the output, and capturing would put a buffer limit
+  // between a report and its consumer (Node's default `maxBuffer` is 1 MiB, and a
+  // limit-stopped or extended-corpus report can exceed it, turning an ENOBUFS into
+  // a failed run for no reason). Inheriting also keeps the bytes and their
+  // encoding exactly as the verifier wrote them.
   const result = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], {
-    encoding: "utf8",
+    stdio: "inherit",
     timeout: 600_000,
   });
-  if (result.stdout !== undefined) process.stdout.write(result.stdout);
-  if (result.stderr !== undefined) process.stderr.write(result.stderr);
   if (result.error !== undefined) {
     process.stderr.write(`pap: pap.internal.error: ${result.error.message}\n`);
     return 70;

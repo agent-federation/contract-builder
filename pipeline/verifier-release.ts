@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERIFIER_RELEASE, type VerifierRelease } from "./verifier-pin.js";
@@ -53,11 +53,23 @@ function sha256Hex(bytes: Uint8Array): string {
 
 /** Default cache location: outside the checkout, keyed by the pinned checksum. */
 function defaultCacheDir(release: VerifierRelease): string {
+  // Namespaced per user: a single shared `/tmp/pap-verifier-release` collides with
+  // another account's copy and fails with EACCES on a first run in a multi-user
+  // environment. The checksum-named leaf still identifies the artifact.
   return path.join(
     tmpdir(),
-    "pap-verifier-release",
+    `pap-verifier-release-${currentUser()}`,
     `${release.releaseTag}-${release.tarballSha256}`,
   );
+}
+
+/** Best-effort user name for the cache namespace; never throws. */
+function currentUser(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return process.env.USER ?? process.env.USERNAME ?? "default";
+  }
 }
 
 function candidateTarballs(release: VerifierRelease): string[] {
@@ -127,13 +139,48 @@ function readImplementationDigest(entry: string): string {
     timeout: 60_000,
   });
   if (result.status !== 0) {
-    throw new Error(`the released verifier cannot report its version: ${result.stderr}`);
+    // `stderr` is empty when the process never started (timeout, ENOENT, signal);
+    // without the fallback the message would read "undefined" and hide the cause.
+    const detail = result.stderr || result.error?.message || "no stderr (the process did not run)";
+    throw new Error(`the released verifier cannot report its version: ${detail}`);
   }
   const match = /^implementationDigest: (sha256:[0-9a-f]{64})$/m.exec(result.stdout);
   if (match === null) {
     throw new Error(`the released verifier printed no implementationDigest:\n${result.stdout}`);
   }
   return match[1] as string;
+}
+
+/**
+ * Unpack into a private directory, then publish it with a single rename.
+ *
+ * Test runs and concurrent pipeline invocations share one cache directory, so
+ * unpacking in place would let one process read a half-extracted tree while
+ * another removes or rewrites it. Extraction therefore happens beside the target
+ * under a unique name and is moved into place atomically; if a concurrent process
+ * wins the rename, the already-published directory is reused and the private copy
+ * is dropped. Both read the same checksum-named path, so "whoever wins" cannot
+ * change *which* artifact ends up there.
+ */
+function unpackAtomically(tarball: string, unpacked: string, entry: string): void {
+  const parent = path.dirname(unpacked);
+  mkdirSync(parent, { recursive: true });
+  const staging = `${unpacked}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    extract(tarball, staging);
+    if (!existsSync(path.join(staging, "package", "dist", "node-entry.js"))) {
+      throw new Error(`${tarball} does not contain package/dist/node-entry.js`);
+    }
+    try {
+      renameSync(staging, unpacked);
+    } catch (error) {
+      // Another process published first, or a stale partial path exists. Accept
+      // only a destination that actually holds the entry point.
+      if (!existsSync(entry)) throw error;
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -158,8 +205,7 @@ export function resolveVerifierRelease(
   const unpacked = defaultCacheDir(release);
   const entry = path.join(unpacked, "package", "dist", "node-entry.js");
   if (!existsSync(entry)) {
-    rmSync(unpacked, { recursive: true, force: true });
-    extract(tarball, unpacked);
+    unpackAtomically(tarball, unpacked, entry);
   }
 
   const implementationDigest = readImplementationDigest(entry);
