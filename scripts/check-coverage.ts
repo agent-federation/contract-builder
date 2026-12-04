@@ -12,10 +12,10 @@
  *   pipeline/  — the producer, gate and release tooling
  *
  * The reference verifier used to be a fourth area (`pap/`); it moved to
- * `agent-federation/pap-verifier` in the 2026-12-03 split and now has its own
- * coverage policy in that repository. The thresholds are the measured floor
- * minus a small margin (see `CONTRIBUTING.md` for the baseline and the
- * rationale).
+ * `agent-federation/pap-verifier` in the split of 2026-12-03 (PR #348) and now
+ * has its own coverage policy in that repository. The thresholds are the
+ * measured floor minus a small margin (see `CONTRIBUTING.md` for the baseline
+ * and the rationale).
  *
  * Usage: `bun scripts/check-coverage.ts [--lcov <path>] [--root <repository-root>]`.
  */

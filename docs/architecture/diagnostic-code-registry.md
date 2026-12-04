@@ -25,17 +25,23 @@ of what the engine actually emits. For `pap.*` codes,
 severity and verdict effect; this registry is the canonical list of what the producer-side code in
 this repository actually emits.
 
-**Scope after the verifier split (2026-12-04).** The reference verifier moved to
-[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier)
-([ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) §2.3, issue #346).
-Its `pap/src/` was one of the scanned roots until then, so most `pap.*` rows below describe codes
-the **verifier** emits; the machine check can no longer see them and no longer claims to. The
-rows are kept as the historical and normative index: a consumer comparing implementations reads
-them, and Appendix J remains the authority for severity and verdict effect. A diagnostic code
-emitted today by the sources that remain in this repository — the pipeline, the producer and the
-CORE-000 harness — still needs its row here in the same pull request, and the check still fails
-without one. Codes belonging to the verifier's own namespace are maintained in that repository's
-tests against its conformance corpus.
+**Scope after the verifier split.** The reference verifier moved to
+[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier) in the split
+of 2026-12-03 (PR #348;
+[ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) §2.3, issue #346),
+and the scanned roots below were reduced on 2026-12-04 (PR #353). `pap/src/` was one of those
+roots until then, so most `pap.*` rows below describe codes the **verifier** emits; the machine
+check can no longer see them and no longer claims to.
+
+The rows are kept as the historical and normative index: a consumer comparing implementations
+reads them, and Appendix J remains the authority for severity and verdict effect. The
+verifier's own codes, and its digest domains, are now maintained in
+[that repository](https://github.com/agent-federation/pap-verifier) against its conformance
+corpus — this table is no longer their registry of record.
+
+A diagnostic code emitted today by the sources that remain in this repository — the pipeline, the
+producer and the CORE-000 harness — still needs its row here in the same pull request, and the
+check still fails without one. That is the part this file still enforces.
 
 ## Core engine diagnostic codes
 
