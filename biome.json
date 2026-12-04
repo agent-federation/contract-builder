@@ -11,6 +11,7 @@
       "!spec/output",
       "!contracts/core000/output",
       "!fixtures",
+      "!pipeline/tests/fixtures",
       "!tests/golden",
       "!coverage",
       "!**/*.lock",
