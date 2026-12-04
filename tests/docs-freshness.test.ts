@@ -46,10 +46,16 @@ const CONTRACT_SNAPSHOT_SENTENCE =
 
 /**
  * Production source roots that may emit a namespaced diagnostic code: the engine, the profiles,
- * the independent verifier, the pipeline and the CORE-000 harness. Tests and fixtures are
- * excluded on purpose; a test-only code does not need a product registry row.
+ * the pipeline and the CORE-000 harness. Tests and fixtures are excluded on purpose; a test-only
+ * code does not need a product registry row.
+ *
+ * The verifier's `pap/src/` was in this list until the split. The verifier now lives in
+ * `agent-federation/pap-verifier` and emits its codes there, so this scan can no longer see them —
+ * and this registry must not pretend it does. `pap.*` codes emitted by the sources that remain
+ * here are still scanned and still need their rows. See `docs/architecture/diagnostic-code-registry.md`
+ * for what the removal means for the registry.
  */
-const SOURCE_ROOTS = ["spec", "profiles", "pap/src", "pipeline", "contracts"] as const;
+const SOURCE_ROOTS = ["spec", "profiles", "pipeline", "contracts"] as const;
 
 const TEST_PATH_SEGMENT = /^(?:tests?|fixtures?)$/;
 const TEST_FILE_SUFFIX = /\.test\.ts$/;
@@ -267,7 +273,21 @@ async function walkTypeScriptFiles(projectRoot: string, relativeRoot: string): P
       out.push(absolute);
     }
   };
-  await visit(path.join(projectRoot, relativeRoot));
+  const rootPath = path.join(projectRoot, relativeRoot);
+  // A missing root is a finding, not an empty scan. Without this, renaming or deleting a
+  // scanned directory would silently shrink the diagnostic scan while the check stayed green.
+  // The check is the traversal itself, not a separate `access()` probe: a probe would be a
+  // second syscall racing the walk (TOCTOU) and would have to swallow every error, including
+  // EACCES, which would then be reported as "missing". Only ENOENT is converted; anything else
+  // propagates with its own cause.
+  try {
+    await visit(rootPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`docs-freshness: scanned source root is missing: ${relativeRoot}`);
+    }
+    throw error;
+  }
   return out.sort();
 }
 
