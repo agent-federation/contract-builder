@@ -119,19 +119,6 @@ test("a modified cached tree is never executed", async () => {
     `  process.exit(0);`,
     `}`,
   ].join("\n");
-  // lgtm[js/insecure-temporary-file]
-  // Justified suppression, added deliberately rather than to get CI green:
-  //   - the target is not a temp file the code will later trust; it is the
-  //     already-extracted artifact tree, and replacing it is the entire premise
-  //     of this test;
-  //   - the assertion immediately below is that the resolver must NOT execute it
-  //     ("a modified cached tree is never executed"), so a regression here fails
-  //     the suite rather than shipping;
-  //   - the previous two revisions removed every other tmpdir()-derived write
-  //     (the marker moved to its own mkdtemp dir, the restore step deleted). This
-  //     one cannot be removed without deleting the test's subject.
-  // If CodeQL's rule fires on a *second* site in this repository, that one is not
-  // covered by this reasoning.
   const impostorFd = openSync(first.entry, "w", 0o755);
   try {
     writeSync(impostorFd, impostor);
