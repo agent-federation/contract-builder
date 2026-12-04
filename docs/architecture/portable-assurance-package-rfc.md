@@ -2235,7 +2235,7 @@ ship the verifier as a subcommand of its own CLI.
 
 > **Implementation status (2026-12-05).** The in-repo compatibility wrapper is retired. The
 > transitional `bun run pap` entry point, `bun run pap:test`, the `pap` bin and the `pap/` tree
-> were removed by the wrapper-retirement pull request drafted on 2026-12-05, whose merge is
+> were removed by the wrapper-retirement pull request [#355](https://github.com/agent-federation/contract-builder/pull/355), drafted on 2026-12-05, whose merge is
 > gated to on/after 2027-01-15 by
 > [ODR-PAP-007 §6.6](../decisions/ODR-PAP-007-pap-verifier-packaging.md). This repository
 > consumes the verifier only through the pinned `pap-v0.1.0` release

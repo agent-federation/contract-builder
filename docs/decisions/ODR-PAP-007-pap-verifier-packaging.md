@@ -143,7 +143,8 @@ repository cannot yet be installed from a release (step 3), so removing the in-r
 that would leave no working path to the verifier from this repository.
 
 **Dated update (2026-12-05): wrapper retirement prepared.** The retirement pull request
-(`chore/349-retire-pap`, drafted 2026-12-05) removes the `bun run pap` and `bun run pap:test`
+([#355](https://github.com/agent-federation/contract-builder/pull/355), branch
+`chore/349-retire-pap`, drafted 2026-12-05) removes the `bun run pap` and `bun run pap:test`
 scripts, the `pap` bin and the `pap/` tree, together with
 `pipeline/tests/boundary.test.ts` (the same import-graph guarantee lives in the verifier
 repository's own boundary test). It is opened as a **draft**: per this section the removal must
