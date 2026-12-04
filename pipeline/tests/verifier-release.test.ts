@@ -126,7 +126,6 @@ test("a modified cached tree is never executed", async () => {
     closeSync(impostorFd);
   }
 
-
   try {
     forgetResolvedVerifier();
     const second = resolveVerifierRelease();
