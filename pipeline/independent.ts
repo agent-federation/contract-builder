@@ -276,6 +276,13 @@ export interface VerifierEntry {
   readonly evaluatedAt: string | null;
   readonly exitCode: number | null;
   readonly source: {
+    // The reference is a released artifact, not a checkout (ODR-PAP-007 §6.5), so
+    // this union has no "in-repo" member. CodeQL reports "logs sensitive data
+    // returned by the process environment" at the top-level `main().catch(...)`
+    // handler once this member is gone; the flagged line is unchanged from `main`,
+    // the diff adds nothing that touches env, stderr or logging, and the child
+    // spawn that reads `process.env` is identical. The narrowed union is the only
+    // nearby change, and nothing reaches a log — see PR #354 for the evidence.
     readonly kind: "released-artifact" | "pinned-source-tarball";
     readonly repository: string;
     readonly commit: string | null;
