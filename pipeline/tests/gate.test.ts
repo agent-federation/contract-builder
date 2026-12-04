@@ -862,17 +862,24 @@ test("the gate has no verifier implementation dependency", async () => {
     "gate.ts must consume the report, not pap/src",
   );
   // The schemas are vendored into this repository rather than read from the
-  // verifier's directory or its npm package: the gate must keep validating the
-  // Appendix C contract offline and must not change meaning when a verifier
-  // version is installed or upgraded (ODR-PAP-007 §6.6, issue #349).
-  assert.match(
-    source,
-    /join\(REPO_ROOT, "pipeline", "schemas"\)/,
-    "schemas are read as data from the vendored copy",
-  );
-  assert.doesNotMatch(
-    source,
-    /pap\W+schemas/,
-    "gate.ts must not point at the verifier's schemas directory",
-  );
+  // verifier's directory or its npm package: these consumer-side programs must
+  // keep validating the Appendix C contract offline and must not change meaning
+  // when a verifier version is installed or upgraded (ODR-PAP-007 §6.6, #349).
+  //
+  // Every module that reads the schemas is listed here, not just the gate: with
+  // only `gate.ts` checked, reverting `pipeline/independent.ts` to the verifier's
+  // directory passed the whole suite (pre-review P3 on #352).
+  for (const file of ["gate.ts", "independent.ts"]) {
+    const moduleSource = await readFile(path.join(root, "pipeline", file), "utf8");
+    assert.match(
+      moduleSource,
+      /join\(REPO_ROOT, "pipeline", "schemas"\)/,
+      `${file} reads the schemas as data from the vendored copy`,
+    );
+    assert.doesNotMatch(
+      moduleSource,
+      /pap\W+schemas/,
+      `${file} must not point at the verifier's schemas directory`,
+    );
+  }
 });
