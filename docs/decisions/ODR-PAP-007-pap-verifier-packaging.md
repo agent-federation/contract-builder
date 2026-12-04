@@ -44,7 +44,7 @@ What T1's trigger asked for beyond the check outcomes stays open and is recorded
 
 The in-repo arrangement is acceptable only because these boundary guarantees are enforced or evidenced now:
 
-- **Verifier independence and the import boundary.** The verifier imports only `node:` built-ins and its own modules under `pap/src/`; it never imports `spec/`, `profiles/`, a renderer or a producer runtime, and it does not execute package-supplied code or use the network. This is stated in [`pap/README.md`](../../pap/README.md) and exercised by the producer-free environment and sentinel-shim case F40 in [`pap/tests/conformance.test.ts`](../../pap/tests/conformance.test.ts) and [`pap/tests/support.ts`](../../pap/tests/support.ts).
+- **Verifier independence and the import boundary.** The verifier imports only `node:` built-ins and its own modules under `pap/src/`; it never imports `spec/`, `profiles/`, a renderer or a producer runtime, and it does not execute package-supplied code or use the network. This is stated in [`pap/README.md`](https://github.com/agent-federation/pap-verifier#readme) and exercised by the producer-free environment and sentinel-shim case F40 in [`pap/tests/conformance.test.ts`](https://github.com/agent-federation/pap-verifier/blob/main/tests/conformance.test.ts) and [`pap/tests/support.ts`](https://github.com/agent-federation/pap-verifier/blob/main/tests/support.ts).
 - **Pinned runtime and dependencies.** The verifier has no third-party runtime dependency; its only required runtime is Bun, pinned by `packageManager` and CI (`bun@1.4.2`), and the repository lockfile pins the dependencies the engine and tests install. The verifier is a single TypeScript tree under `pap/src/`.
 - **Deterministic report and exit codes.** The CLI contract is RFC §9: one JCS JSON document plus one LF for `--format json`, a fixed exit-code mapping (`0/1/2/3/4` for verdicts, `64/70/74` for usage/internal/I/O) with the required text lines, and a repeatable report with a pinned `--now`. The conformance corpus asserts the report shape, exact diagnostic sets, JCS-canonical stdout, repeated output and the required text lines.
 - **Hostile-input handling.** Package content is treated as hostile data: paths are validated before filesystem calls, symlinks and non-regular files are rejected, and byte/count/JSON limits are enforced. A limit hit is `NOT_EVALUATED` with `pap.package.limit-exceeded`, never `PASS`; the rejection and conformance suites exercise these paths.
@@ -142,6 +142,21 @@ point the pipeline jobs, the C6 batch and any consumer checkout use today, and t
 repository cannot yet be installed from a release (step 3), so removing the in-repo copy before
 that would leave no working path to the verifier from this repository.
 
+**Dated update (2026-12-05): wrapper retirement prepared.** The retirement pull request
+(`chore/349-retire-pap`, drafted 2026-12-05) removes the `bun run pap` and `bun run pap:test`
+scripts, the `pap` bin and the `pap/` tree, together with
+`pipeline/tests/boundary.test.ts` (the same import-graph guarantee lives in the verifier
+repository's own boundary test). It is opened as a **draft**: per this section the removal must
+not land before **2027-01-15**, and the date is the earliest removal, not a deadline. The
+conditions are recorded on the head of that branch: (a) `agent-federation/pap-verifier` CI
+green on `main` with branch protection applied; (b) a byte-for-byte parity re-run of the
+released `pap-v0.1.0` artifact against the removal head under the RFC §13.6 exclusions
+(`checkerIdentity`, `verificationRecordIdentity`, `implementationDigest`, `checkerIdentities`,
+`evaluatedAt`) — passing; (c) the maintainer's confirmation of the parallel run, which remains
+a maintainer action at merge time. The wrapper is retired as of the pull request's merge date,
+which must be on/after 2027-01-15 with the conditions above recorded; if any condition is
+unmet, the wrapper stays and this section is re-stated by a new dated update.
+
 ## 7. Consequences and non-goals
 
 - This record is documentation only: it changes no verifier behavior, schema, fixture, test, case set, spec, profile, contract or generated artifact.
@@ -156,7 +171,7 @@ This record authorizes exactly these documentation updates; it authorizes no oth
 | ID | File | Change |
 |---|---|---|
 | A1 | this record | Publish the deferral decision, trigger conditions, current guarantees, residual risks and migration outline. |
-| A2 | [`pap/README.md`](../../pap/README.md) | Replace the temporary-packaging paragraph with the recorded deferral, the three trigger conditions and the explicit §9.1 non-conformance. |
+| A2 | [`pap/README.md`](https://github.com/agent-federation/pap-verifier#readme) | Replace the temporary-packaging paragraph with the recorded deferral, the three trigger conditions and the explicit §9.1 non-conformance. |
 | A3 | [`docs/architecture/implementation-status.md`](../architecture/implementation-status.md) | Add the D8 snapshot update and the X6 deferred row linking this record. |
 | A4 | [`docs/architecture/delivery-governance.md`](../architecture/delivery-governance.md) D8 | Point the design rationale at this durable decision record. |
 | A5 | [`docs/architecture/portable-assurance-package-rfc.md`](../architecture/portable-assurance-package-rfc.md) §9.1 | Add a dated implementation-status note linking this record; the normative requirements remain unchanged. |

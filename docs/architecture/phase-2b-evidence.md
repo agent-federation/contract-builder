@@ -9,7 +9,7 @@ verdicts, and every record is identity-consistent. The repair is **audit-guided*
 divergence remains as a recorded finding (§4.4, A8), not an acceptance failure.
 **Date:** 2026-12-03 (UTC). **Compared against:** `contract-builder` `8e44774`.
 **Related:** the Phase 2a record [`pipeline-evidence.md`](pipeline-evidence.md) (C6, #216); the case set
-[`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json); the blind-lab handoff
+[`cases-phase2b.json`](https://github.com/agent-federation/pap-verifier/blob/main/fixtures/pap-v0.1/cases-phase2b.json); the blind-lab handoff
 [`audit/phase-2b/handoff-to-contract-builder.md`](https://github.com/agent-federation/blind-lab/blob/main/audit/phase-2b/handoff-to-contract-builder.md).
 
 ## 1. What the batch is
