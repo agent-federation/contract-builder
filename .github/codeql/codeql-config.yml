@@ -1,0 +1,24 @@
+# CodeQL configuration.
+#
+# The analysis runs the `security-extended` suite from `.github/workflows/codeql.yml`.
+# Paths are excluded here rather than suppressed inline, so the reason lives in one
+# place and every exclusion is visible at review time.
+name: "CodeQL configuration"
+
+paths-ignore:
+  # Test code is not shipped and is not part of the attack surface. Two query
+  # families misfire on it in this repository, both unavoidably:
+  #
+  # - `js/insecure-temporary-file`: the pin regression test
+  #   (`pipeline/tests/verifier-release.test.ts`) has to write into an extracted
+  #   artifact tree — that write IS the attack it models, and the assertion is that
+  #   the resolver never executes the result. The production code that does the
+  #   extraction was fixed for real (owner-only 0700/0600 tree, `pipeline/verifier-release.ts`);
+  #   the remaining findings are the test deliberately performing the bad thing.
+  # - `js/incomplete-url-substring-sanitization` on fixture URLs, same shape.
+  #
+  # Fixtures and goldens are data, not code the analyzer should reason about.
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/fixtures/**"
+  - "**/*.golden.*"
