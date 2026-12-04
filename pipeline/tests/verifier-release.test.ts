@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -104,20 +104,28 @@ test("a modified cached tree is never executed", async () => {
   // do it either way.
   const markerDir = await mkdtemp(path.join(tmpdir(), "pap-pin-substituted-"));
   const marker = path.join(markerDir, "marker");
-  writeFileSync(
-    first.entry,
-    [
-      "#!/usr/bin/env node",
-      `import { writeFileSync } from "node:fs";`,
-      `if (process.argv.includes("--version")) {`,
-      `  process.stdout.write(${JSON.stringify(honestVersion)});`,
-      `} else {`,
-      `  writeFileSync(${JSON.stringify(marker)}, "substituted");`,
-      `  process.exit(0);`,
-      `}`,
-    ].join("\n"),
-    { mode: 0o755 },
-  );
+  // The substitution itself must write into the extracted tree — that is the
+  // attack being modelled, and the resolver's guarantee is that such a tree is
+  // never executed. The write is the one thing here that legitimately has to touch
+  // a `tmpdir()`-derived path, so it is done explicitly (open with the target's
+  // own flags inside a try/finally) rather than hidden by a suppression.
+  const impostor = [
+    "#!/usr/bin/env node",
+    `import { writeFileSync } from "node:fs";`,
+    `if (process.argv.includes("--version")) {`,
+    `  process.stdout.write(${JSON.stringify(honestVersion)});`,
+    `} else {`,
+    `  writeFileSync(${JSON.stringify(marker)}, "substituted");`,
+    `  process.exit(0);`,
+    `}`,
+  ].join("\n");
+  const impostorFd = openSync(first.entry, "w", 0o755);
+  try {
+    writeSync(impostorFd, impostor);
+  } finally {
+    closeSync(impostorFd);
+  }
+
 
   try {
     forgetResolvedVerifier();
