@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -168,20 +176,46 @@ function readImplementationDigest(entry: string): string {
  * The tarball is verified on every resolution as well, so the bytes executed are
  * the bytes the pin names, every time.
  */
+/** Make an extracted tree owner-only: 0700 directories, 0600 files. */
+function tighten(dir: string): void {
+  chmodSync(dir, 0o700);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      tighten(full);
+    } else if (entry.isFile()) {
+      chmodSync(full, 0o600);
+    }
+  }
+}
+
 function extractFresh(tarball: string, release: VerifierRelease): string {
+  // 0700 on the namespace directory and on each extraction root: only this user
+  // may read or write what gets executed. Without it `mkdir` produces
+  // `0777 & ~umask` (0755/0775), the default umask leaks the tree to other local
+  // accounts, and any of them could rewrite the entry point between extraction and
+  // execution — the substitution the P1 fix exists to prevent, reached by a
+  // different door. This is the "insecure temporary file" condition CodeQL reports.
+  const namespace = path.join(tmpdir(), `pap-verifier-release-${currentUser()}`);
   const root = path.join(
-    tmpdir(),
-    `pap-verifier-release-${currentUser()}`,
+    namespace,
     `${release.releaseTag}-${release.tarballSha256}.pid-${process.pid}`,
   );
+  mkdirSync(namespace, { recursive: true, mode: 0o700 });
   // A previous run of this pid (or a recycled pid) may have left a tree behind;
   // remove it so what is executed is always freshly extracted from the tarball.
   rmSync(root, { recursive: true, force: true });
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
 
   const staging = `${root}.tmp-${Math.random().toString(36).slice(2, 10)}`;
   try {
     extract(tarball, staging);
+    // `tar -x` recreates the archive's own modes (0775 dirs, 0644 files). The 0700
+    // root above already makes the tree unreachable for other local accounts, but
+    // the modes should say so themselves rather than rely on a parent's permission
+    // — a tree that is group-writable while its parent is closed is one chmod away
+    // from being exposed.
+    tighten(staging);
     const entry = path.join(staging, "package", "dist", "node-entry.js");
     if (!existsSync(entry)) {
       throw new Error(`${tarball} does not contain package/dist/node-entry.js`);
