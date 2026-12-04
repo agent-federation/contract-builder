@@ -6,9 +6,13 @@
  * the verifier's public boundary and an independent verifier that emits the same
  * Appendix C document must be accepted too.
  *
- * The JSON schemas are read from `pap/schemas/` as data and validated with Ajv.
- * That is a deliberate alternative to importing the verifier's typed decoder:
- * the gate checks the contract, not the reference implementation.
+ * The JSON schemas are read from the vendored copy in `pipeline/schemas/` as
+ * data and validated with Ajv. That is a deliberate alternative to importing
+ * the verifier's typed decoder: the gate checks the contract, not the reference
+ * implementation. The copy is vendored rather than read from the verifier
+ * repository or its npm package, so this gate keeps working offline and cannot
+ * change meaning when a new verifier version is installed; `pipeline/schemas/README.md`
+ * records where the bytes came from.
  *
  * `evaluatedAt` is copied from the report, never read from the clock. The
  * decision is JCS canonical JSON plus one LF, so a fixed report and policy
@@ -35,7 +39,7 @@ export const DEFAULT_POLICY_PATH = path.join(
   "core000-trust-policy.json",
 );
 
-const SCHEMA_DIR = path.join(REPO_ROOT, "pap", "schemas");
+const SCHEMA_DIR = path.join(REPO_ROOT, "pipeline", "schemas");
 const REPORT_SCHEMA_ID = "urn:pap:0.1:verification-report";
 const POLICY_SCHEMA_ID = "urn:pap:0.1:trust-policy";
 

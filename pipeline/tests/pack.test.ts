@@ -93,7 +93,9 @@ try {
   });
   for (const name of ["check-record", "verification-report"]) {
     ajv.addSchema(
-      JSON.parse(await readFile(path.join(root, "pap", "schemas", `${name}.schema.json`), "utf8")),
+      JSON.parse(
+        await readFile(path.join(root, "pipeline", "schemas", `${name}.schema.json`), "utf8"),
+      ),
     );
   }
   const compiled = ajv.getSchema("urn:pap:0.1:verification-report");

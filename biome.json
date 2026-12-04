@@ -55,6 +55,7 @@
         "spec/**/*.json",
         "contracts/**/*.json",
         "pipeline/policy/**",
+        "pipeline/schemas/**",
         "pap/schemas/**"
       ],
       "formatter": {
