@@ -23,7 +23,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,10 +46,16 @@ const CONTRACT_SNAPSHOT_SENTENCE =
 
 /**
  * Production source roots that may emit a namespaced diagnostic code: the engine, the profiles,
- * the independent verifier, the pipeline and the CORE-000 harness. Tests and fixtures are
- * excluded on purpose; a test-only code does not need a product registry row.
+ * the pipeline and the CORE-000 harness. Tests and fixtures are excluded on purpose; a test-only
+ * code does not need a product registry row.
+ *
+ * The verifier's `pap/src/` was in this list until the split. The verifier now lives in
+ * `agent-federation/pap-verifier` and emits its codes there, so this scan can no longer see them —
+ * and this registry must not pretend it does. `pap.*` codes emitted by the sources that remain
+ * here are still scanned and still need their rows. See `docs/architecture/diagnostic-code-registry.md`
+ * for what the removal means for the registry.
  */
-const SOURCE_ROOTS = ["spec", "profiles", "pap/src", "pipeline", "contracts"] as const;
+const SOURCE_ROOTS = ["spec", "profiles", "pipeline", "contracts"] as const;
 
 const TEST_PATH_SEGMENT = /^(?:tests?|fixtures?)$/;
 const TEST_FILE_SUFFIX = /\.test\.ts$/;
@@ -267,7 +273,15 @@ async function walkTypeScriptFiles(projectRoot: string, relativeRoot: string): P
       out.push(absolute);
     }
   };
-  await visit(path.join(projectRoot, relativeRoot));
+  const rootPath = path.join(projectRoot, relativeRoot);
+  // A missing root is a finding, not an empty scan. Without this, renaming or deleting a
+  // scanned directory would silently shrink the diagnostic scan while the check stayed green.
+  try {
+    await access(rootPath);
+  } catch {
+    throw new Error(`docs-freshness: scanned source root is missing: ${relativeRoot}`);
+  }
+  await visit(rootPath);
   return out.sort();
 }
 

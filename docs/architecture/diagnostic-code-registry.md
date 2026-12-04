@@ -4,8 +4,9 @@ Canonical, machine-checked index of the `core.*` and `pap.*` diagnostic codes th
 can emit.
 
 `tests/docs-freshness.test.ts` scans production TypeScript string literals under `spec/`,
-`profiles/`, `pap/src/`, `pipeline/` and `contracts/` (test files and fixtures excluded) and fails
-when a namespaced code is emitted without a row below. The scan reads complete string literals and
+`profiles/`, `pipeline/` and `contracts/` (test files and fixtures excluded) and fails
+when a namespaced code is emitted without a row below. A scanned root that is missing fails the
+check rather than shrinking the scan. The scan reads complete string literals and
 no-substitution templates; a code assembled at runtime cannot be discovered statically, so emit a
 diagnostic code as one literal. Namespaced identifiers that are not
 diagnostics (digest domains, verifier identities) are listed in the
@@ -21,8 +22,20 @@ belongs in its section below.
 §7.1 defines the diagnostic contract and the boundary codes; this registry is the canonical list
 of what the engine actually emits. For `pap.*` codes,
 [portable-assurance-package-rfc.md](portable-assurance-package-rfc.md) Appendix J is normative for
-severity and verdict effect; this registry is the canonical list of what the reference verifier
-actually emits.
+severity and verdict effect; this registry is the canonical list of what the producer-side code in
+this repository actually emits.
+
+**Scope after the verifier split (2026-12-04).** The reference verifier moved to
+[`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier)
+([ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) §2.3, issue #346).
+Its `pap/src/` was one of the scanned roots until then, so most `pap.*` rows below describe codes
+the **verifier** emits; the machine check can no longer see them and no longer claims to. The
+rows are kept as the historical and normative index: a consumer comparing implementations reads
+them, and Appendix J remains the authority for severity and verdict effect. A diagnostic code
+emitted today by the sources that remain in this repository — the pipeline, the producer and the
+CORE-000 harness — still needs its row here in the same pull request, and the check still fails
+without one. Codes belonging to the verifier's own namespace are maintained in that repository's
+tests against its conformance corpus.
 
 ## Core engine diagnostic codes
 
@@ -165,14 +178,10 @@ disappears.
 | Identifier | Kind | Why it is not a diagnostic |
 |---|---|---|
 | `pap.artifact.v1` | Digest domain | Domain separator for the artifact digest. |
-| `pap.checker.identity.v1` | Digest domain | Domain separator for the checker-identity digest. |
 | `pap.claims.v1` | Digest domain | Domain separator for claim-file digests. |
-| `pap.extension.closure.v1` | Digest domain | Domain separator for the extension-closure digest. |
 | `pap.input.file.v1` | Digest domain | Domain separator for one framed input record. |
 | `pap.input.set.v1` | Digest domain | Domain separator for the normalized input-set digest. |
-| `pap.package.v1` | Digest domain | Domain separator for the package identity. |
 | `pap.quote.v1` | Digest domain | Domain separator for quote digests. |
-| `pap.report.v1` | Digest domain | Domain separator for the verification-record identity. |
 | `pap.source.raw.v1` | Digest domain | Domain separator for raw source digests. |
 | `pap.trust-policy.v1` | Digest domain | Domain separator for the trust-policy digest. |
 | `pap.verifier.go` | Verifier identity | Identity of the independent Go verifier. |

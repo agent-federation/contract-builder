@@ -3,16 +3,19 @@
  *
  * The full test suite writes an lcov report (`bun test --coverage
  * --coverage-reporter=lcov`), but a global percentage would be misleading:
- * the PAP tests exercise the verifier by spawning its CLI, so `pap/` execution
- * is not measurable in-process. The policy therefore applies only to the areas
- * whose code runs inside the test process:
+ * some suites exercise a component by spawning its CLI, which is not measurable
+ * in-process. The policy therefore applies only to the areas whose code runs
+ * inside the test process:
  *
  *   spec/      — the engine and declared-input builder
  *   profiles/  — the executable profile code
  *   pipeline/  — the producer, gate and release tooling
  *
- * `pap/` is deliberately excluded. The thresholds are the measured floor minus
- * a small margin (see `CONTRIBUTING.md` for the baseline and the rationale).
+ * The reference verifier used to be a fourth area (`pap/`); it moved to
+ * `agent-federation/pap-verifier` in the 2026-12-03 split and now has its own
+ * coverage policy in that repository. The thresholds are the measured floor
+ * minus a small margin (see `CONTRIBUTING.md` for the baseline and the
+ * rationale).
  *
  * Usage: `bun scripts/check-coverage.ts [--lcov <path>] [--root <repository-root>]`.
  */
@@ -159,9 +162,7 @@ function main(): void {
   }
 
   let failed = false;
-  console.log(
-    "coverage policy: in-process areas only (`pap/` is excluded; its tests spawn the CLI)",
-  );
+  console.log("coverage policy: in-process areas only (spec/, profiles/, pipeline/)");
   for (const threshold of THRESHOLDS) {
     const area = totals.get(threshold.area) ?? { found: 0, hit: 0, files: 0 };
     const percentage = area.found === 0 ? 0 : (area.hit / area.found) * 100;
