@@ -1,0 +1,196 @@
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { VERIFIER_RELEASE, type VerifierRelease } from "./verifier-pin.js";
+
+/**
+ * Resolve the pinned verifier release to a runnable entry point — or fail.
+ *
+ * The repository no longer owns the verifier's implementation; it consumes the
+ * published artifact. That makes "which bytes did the gate actually run" a
+ * question worth being able to answer, so this module answers it with the
+ * artifact itself rather than a path:
+ *
+ *   1. the `.tgz` is taken from a local cache or from an explicitly supplied
+ *      copy (`PAP_VERIFIER_TARBALL`), and is **never** silently fetched from the
+ *      network by a test;
+ *   2. its SHA-256 must equal the pinned `tarballSha256` — the same figure the
+ *      release publishes in `SHA256SUMS`;
+ *   3. it is unpacked into a directory named after that checksum, so a stale or
+ *      different artifact cannot be mistaken for the pinned one;
+ *   4. the unpacked entry point must report the pinned `implementationDigest`.
+ *
+ * Any failure is an error with the reason, not a fallback to a checkout: falling
+ * back would make the evidence ambiguous about which verifier produced it, which
+ * is the one thing ODR-PAP-007 §6.5 exists to fix.
+ */
+
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/** Environment override for CI or a maintainer holding the release asset locally. */
+const TARBALL_ENV = "PAP_VERIFIER_TARBALL";
+
+export interface ResolvedVerifier {
+  /** Absolute path to the released `dist/node-entry.js`. */
+  readonly entry: string;
+  /** Absolute path to the tarball the entry was unpacked from. */
+  readonly tarball: string;
+  /** The verified SHA-256 of that tarball (hex), equal to `tarballSha256`. */
+  readonly tarballSha256: string;
+  /** `implementationDigest` read back from the running artifact. */
+  readonly implementationDigest: string;
+  readonly release: VerifierRelease;
+}
+
+let cached: ResolvedVerifier | undefined;
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** Default cache location: outside the checkout, keyed by the pinned checksum. */
+function defaultCacheDir(release: VerifierRelease): string {
+  return path.join(
+    tmpdir(),
+    "pap-verifier-release",
+    `${release.releaseTag}-${release.tarballSha256}`,
+  );
+}
+
+function candidateTarballs(release: VerifierRelease): string[] {
+  const fromEnv = process.env[TARBALL_ENV];
+  const candidates = [
+    ...(fromEnv === undefined || fromEnv.length === 0 ? [] : [path.resolve(fromEnv)]),
+    path.join(REPO_ROOT, ".agents", "pap-verifier-release", `${release.releaseTag}.tgz`),
+    path.join(defaultCacheDir(release), `${release.releaseTag}.tgz`),
+  ];
+  return candidates;
+}
+
+/** The first candidate that exists, or an error naming what was looked for. */
+function findTarball(release: VerifierRelease): string {
+  const candidates = candidateTarballs(release);
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    [
+      `the pinned PAP verifier release ${release.releaseTag} is not available locally.`,
+      `Looked for the tarball at:`,
+      ...candidates.map((candidate) => `  - ${candidate}`),
+      ``,
+      `Obtain it offline and point ${TARBALL_ENV} at it, or place it at the second path above:`,
+      `  gh release download ${release.releaseTag} --repo agent-federation/pap-verifier \\`,
+      `    --pattern "agent-federation-pap-verifier-${release.version}.tgz" --dir <dir>`,
+      `and check it against ${release.releaseUrl} SHA256SUMS:`,
+      `  ${release.tarballSha256}`,
+      ``,
+      `This is deliberately not fetched at test time: a run must not depend on the network,`,
+      `and a run must know exactly which bytes it used.`,
+    ].join("\n"),
+  );
+}
+
+function verifyTarball(tarball: string, release: VerifierRelease): string {
+  const actual = sha256Hex(new Uint8Array(readFileSync(tarball)));
+  if (actual !== release.tarballSha256) {
+    throw new Error(
+      `refusing to use ${tarball}: SHA-256 is ${actual}, but ${release.releaseTag} ` +
+        `publishes ${release.tarballSha256} in its SHA256SUMS. ` +
+        `This is not the released artifact, and the gate must not run it.`,
+    );
+  }
+  return actual;
+}
+
+/** Unpack with the platform `tar`; the tarball's layout is the published one. */
+function extract(tarball: string, into: string): void {
+  mkdirSync(into, { recursive: true });
+  const result = spawnSync("tar", ["-xzf", tarball, "-C", into], {
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  if (result.status !== 0) {
+    throw new Error(
+      `cannot unpack ${tarball}: ${result.stderr || result.error?.message || "tar failed"}`,
+    );
+  }
+}
+
+/** Read the pinned `implementationDigest` back from the unpacked artifact. */
+function readImplementationDigest(entry: string): string {
+  const result = spawnSync(process.execPath, [entry, "--version"], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  if (result.status !== 0) {
+    throw new Error(`the released verifier cannot report its version: ${result.stderr}`);
+  }
+  const match = /^implementationDigest: (sha256:[0-9a-f]{64})$/m.exec(result.stdout);
+  if (match === null) {
+    throw new Error(`the released verifier printed no implementationDigest:\n${result.stdout}`);
+  }
+  return match[1] as string;
+}
+
+/**
+ * Resolve once per process, verify, and return the runnable entry point.
+ *
+ * Cached because every pipeline suite asks for it and re-verifying a 72 KB
+ * tarball per call would slow the suite for no added assurance; the verification
+ * is deterministic and the bytes cannot change under a checksum-named directory.
+ */
+export function resolveVerifierRelease(
+  release: VerifierRelease = VERIFIER_RELEASE,
+): ResolvedVerifier {
+  // The cache is keyed by the pin it was resolved for. Keying on "something is
+  // cached" instead would let a call with a different pin — a digest read-back
+  // check, or a future version bump — silently receive the earlier artifact's
+  // result, which is precisely the substitution this module exists to catch.
+  if (cached !== undefined && cached.release === release) return cached;
+
+  const tarball = findTarball(release);
+  const tarballSha256 = verifyTarball(tarball, release);
+
+  const unpacked = defaultCacheDir(release);
+  const entry = path.join(unpacked, "package", "dist", "node-entry.js");
+  if (!existsSync(entry)) {
+    rmSync(unpacked, { recursive: true, force: true });
+    extract(tarball, unpacked);
+  }
+
+  const implementationDigest = readImplementationDigest(entry);
+  if (implementationDigest !== release.implementationDigest) {
+    throw new Error(
+      `the artifact at ${tarball} verifies against its published checksum but reports ` +
+        `implementationDigest ${implementationDigest}, not the pinned ` +
+        `${release.implementationDigest}. The release and this pin disagree; ` +
+        `resolve that before trusting any evidence it produces.`,
+    );
+  }
+
+  cached = { entry, tarball, tarballSha256, implementationDigest, release };
+  return cached;
+}
+
+/** Copy the resolved tarball to a chosen directory (CI stages it for the artifacts cache). */
+export function stageTarball(
+  destinationDir: string,
+  release: VerifierRelease = VERIFIER_RELEASE,
+): string {
+  const resolved = resolveVerifierRelease(release);
+  mkdirSync(destinationDir, { recursive: true });
+  const target = path.join(destinationDir, `${release.releaseTag}.tgz`);
+  if (path.resolve(target) !== path.resolve(resolved.tarball)) {
+    writeFileSync(target, readFileSync(resolved.tarball));
+  }
+  return target;
+}
+
+/** Test seam: forget the cached resolution so a failure path can be exercised. */
+export function forgetResolvedVerifier(): void {
+  cached = undefined;
+}

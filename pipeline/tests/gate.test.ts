@@ -19,6 +19,7 @@ import Ajv2020Module from "ajv/dist/2020.js";
 import { canonicalJson, canonicalJsonBytes, domainHash } from "../mapping.js";
 import { gateCore000, type AcceptanceDecision } from "../gate.js";
 import { packCore000 } from "../pack.js";
+import { resolveVerifierRelease } from "../verifier-release.js";
 
 const Ajv2020 = Ajv2020Module as unknown as new (options: Record<string, unknown>) => any;
 
@@ -39,6 +40,15 @@ function run(args: readonly string[]): SpawnResult {
     timeout: 180_000,
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/**
+ * The verifier under test is the **released artifact**, not a checkout
+ * (ODR-PAP-007 §6.5): `resolveVerifierRelease` verifies the published checksum and
+ * reads `implementationDigest` back before handing over a path.
+ */
+function verifierEntry(): string {
+  return resolveVerifierRelease().entry;
 }
 
 /** Null outside a checkout (for example a pre-review extraction with no `.git`). */
@@ -69,7 +79,7 @@ before(async () => {
 
   await packCore000({ outDir: packageDir });
   const verified = run([
-    "pap/src/cli.ts",
+    verifierEntry(),
     "verify",
     packageDir,
     "--trust-policy",
