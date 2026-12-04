@@ -27,7 +27,7 @@ The physical split and first release start only when **all three** conditions ho
 | ID | Trigger | Evidence required | State at 2026-11-09 |
 |---|---|---|---|
 | T1 | **Phase 2b/2c stability, independently demonstrated.** The Gate-3 independent set evaluates the three required checks (not only the Phase 2a package/integrity surface) against the same package shape, with a stable caseload and no open P0/P1 check-semantics problem; the C6 evidence record is refreshed to that scope. | The independent implementations report evaluated check outcomes for `pap.check.digest-integrity/1`, `pap.check.source-quote/1` and `pap.check.relation-consistency/1`; the refreshed [`pipeline-evidence.md`](../architecture/pipeline-evidence.md) records the comparison and any remaining `UNSUPPORTED`/`NOT_EVALUATED` dimensions explicitly. | **Met** (2026-12-03). The three independent implementations evaluate all three required checks on the 17-case set and agree on every required comparison ([`phase-2b-evidence.md`](../architecture/phase-2b-evidence.md)). At 2026-12-02 this row read "not met": C6 was Phase 2a only and the checks reported `UNSUPPORTED` ([`pipeline-evidence.md`](../architecture/pipeline-evidence.md) §4–§5). |
-| T2 | **A publishable release model.** The D1 release policy is exercised for the verifier: a versioned artifact can be built and published with a published SHA-256 checksum, offline install/verification instructions and reproducible-build evidence, so a release can be checked against its checksum and rebuilt. | A release channel and version/tag (`pap-…`), per-platform artifact(s), published checksums, an offline install/verify procedure, and reproducible-build evidence (H2 or equivalent) recorded for the released bytes. | **Not met.** D1 records "MVP without public releases"; there are no release tags or releases, no checksums and no per-platform artifact. `implementationDigest` is a hand-maintained constant (`pap/src/version.ts`), not a build output, and H2 cross-environment reproducibility remains `NOT_TESTED`. |
+| T2 | **A publishable release model.** The D1 release policy is exercised for the verifier: a versioned artifact can be built and published with a published SHA-256 checksum, offline install/verification instructions and reproducible-build evidence, so a release can be checked against its checksum and rebuilt. | A release channel and version/tag (`pap-…`), per-platform artifact(s), published checksums, an offline install/verify procedure, and reproducible-build evidence (H2 or equivalent) recorded for the released bytes. | **Met** (2026-12-04). `@agent-federation/pap-verifier@0.1.0` is published on npm and as the `pap-v0.1.0` GitHub Release with `SHA256SUMS`, an offline install/verify procedure and a second, separately checksummed conformance-inputs artifact (ODR-PAP-007 §6.4); `implementationDigest` is derived from the build closure (§5.3), no longer a hand-maintained constant. H2 same-environment reproducibility is `REPRODUCIBLE_BYTE_IDENTICAL` and runs in CI. **Limits recorded rather than implied:** the `0.1.0` bytes predate that harness, so H2 attests the tree, not the published tarball; H2 covers same-environment only and says nothing about cross-platform or cross-version determinism (§3 below). |
 | T3 | **Maintainer authorization for the split and release.** A dated maintainer decision authorizes the repository split, the release channel and the ownership/maintainer arrangement for the new project. | A new ODR or an explicit maintainer directive naming the split and first release, including the new project's maintainer/team and licence. | **Not met.** This record authorizes the deferral and documentation only; it does not authorize a split or a release. |
 
 The decision stays in force until all three hold. If any one changes, or a maintainer wants to revisit the deferral earlier, the change is recorded as a new dated decision; it is not inferred from a code or CI change.
@@ -55,12 +55,16 @@ These are code, test and review guarantees, not an operating-system sandbox or a
 
 ## 5. Residual risks and limitations
 
-1. **Explicit RFC §9.1 non-conformance.** There is no separate project, repository, maintainer/team, release cadence or independent licence; there is no per-platform artifact, published checksum or offline installable `pap` binary. Gate 2 remains open. Anyone consuming `pap/` from this repository is using a development boundary, not a conforming distribution.
-2. **In-repo release cadence and version coupling.** The verifier moves with engine commits and has no independent release identifier or tag. `pap --version` reports the verifier version (`0.1.0`), not a released artifact; a consumer cannot pin a checksummed verifier artifact, and a later engine change can move the verifier without a verifier release.
-3. **`implementationDigest` is hand-maintained.** The checker digest is a published constant in `pap/src/version.ts`, not recomputed from built bytes, and no test binds it to the source tree. A change to checker code must update it manually. It is excluded from cross-implementation comparison (RFC §13.6), so C6 does not validate it; a real release needs a mechanically reproducible digest.
-4. **C6 evidence is narrower than the trigger.** The independent implementations are Phase 2a only, report `UNSUPPORTED` for the three required checks, and share one owner/harness; report hashes depend on the run paths. H2 cross-environment reproducibility remains `NOT_TESTED`. C6 therefore supports the package/integrity claims it records, not the Phase 2b/2c stability T1 requires.
-5. **The boundary is review- and test-enforced, not isolated.** The no-producer-import rule is a reviewed invariant, and F40 proves no producer or runtime sentinel executed in the tested runs; neither is a static import gate or a sandbox for every future change. The in-repo location makes accidental coupling easier than a separate repository would.
-6. **No standalone distribution path.** Running the verifier requires a repository checkout and Bun; schemas, fixtures and conformance evidence are not published as a versioned, checksummed package. There is no released binary to verify offline against a published checksum.
+*This section records the risks as assessed at this record's baseline (2026-11-09). Items 1–6 are
+marked where a later dated change has overtaken them; the text is kept as written so
+the baseline stays readable, rather than being rewritten to look prescient.*
+
+1. **Explicit RFC §9.1 non-conformance.** There is no separate project, repository, maintainer/team, release cadence or independent licence; there is no per-platform artifact, published checksum or offline installable `pap` binary. Gate 2 remains open. Anyone consuming `pap/` from this repository is using a development boundary, not a conforming distribution. **Overtaken 2026-12-04.** The split, the separate repository and the published release now exist (§6.6 steps 2 and 3); Gate 2's closure is tracked in [#43](https://github.com/agent-federation/contract-builder/issues/43) and is not claimed here. What stays true is the caution about consuming `pap/` from this repository: that copy is still a development boundary (§6.6 wrapper decision).
+2. **In-repo release cadence and version coupling.** The verifier moves with engine commits and has no independent release identifier or tag. `pap --version` reports the verifier version (`0.1.0`), not a released artifact; a consumer cannot pin a checksummed verifier artifact, and a later engine change can move the verifier without a verifier release. **Overtaken 2026-12-04.** The verifier now has an independent release identifier, tag and published checksum (§6.6 step 3); the released artifact's `--version` reports the derived `implementationDigest`.
+3. **`implementationDigest` is hand-maintained.** The checker digest is a published constant in `pap/src/version.ts`, not recomputed from built bytes, and no test binds it to the source tree. A change to checker code must update it manually. It is excluded from cross-implementation comparison (RFC §13.6), so C6 does not validate it; a real release needs a mechanically reproducible digest. **Overtaken 2026-12-04.** `implementationDigest` is derived from the built closure, not hand-maintained (§5.3, §6.6 step 3).
+4. **C6 evidence is narrower than the trigger.** The independent implementations are Phase 2a only, report `UNSUPPORTED` for the three required checks, and share one owner/harness; report hashes depend on the run paths. H2 cross-environment reproducibility remains `NOT_TESTED`. C6 therefore supports the package/integrity claims it records, not the Phase 2b/2c stability T1 requires. **Partly overtaken 2026-12-04.** H2 same-environment reproducibility is evidenced and runs in CI; the C6 finding about Phase 2a scope is unchanged, and it is why C6 still does not support the T1 trigger.
+5. **The boundary is review- and test-enforced, not isolated.** The no-producer-import rule is a reviewed invariant, and F40 proves no producer or runtime sentinel executed in the tested runs; neither is a static import gate or a sandbox for every future change. The in-repo location makes accidental coupling easier than a separate repository would. **Partly overtaken 2026-12-04.** The verifier now lives in its own repository, so the coupling risk moved with it; the review-and-test nature of the boundary is unchanged.
+6. **No standalone distribution path.** Running the verifier requires a repository checkout and Bun; schemas, fixtures and conformance evidence are not published as a versioned, checksummed package. There is no released binary to verify offline against a published checksum. **Overtaken 2026-12-04.** Schemas, fixtures, vectors and the case corpus are published as a versioned, checksummed conformance-inputs artifact beside the npm package (§6.4; §6.6 step 3).
 7. **Deferral drift.** An in-repo boundary can accumulate engine or producer assumptions over time. The pre-review, the import discipline and the trigger review must stay in force; if they erode, the deferral should be revisited before the formal triggers.
 
 ## 6. Migration outline when the triggers hold
@@ -98,11 +102,30 @@ step 7's checkpoint stays unmet for the release itself.
   `pap/fixtures/pap-v0.1/cases.json` cases against the in-repo implementation; the producer
   remains a non-dependency, enforced there by a ported import-boundary test.
 - **Step 3 (release channel).** Authorized by ODR-PAP-010 §2.1/§2.2/§2.5 (npm
-  `@agent-federation/pap-verifier`, GitHub Releases, `pap-vX.Y.Z`, Node-compatible `dist/`).
-  **Not built**: no artifact, checksum, offline install path or reproducible-build evidence
-  exists. `implementationDigest` is still the hand-maintained constant (§5.3). Tracked by
-  [#222](https://github.com/agent-federation/contract-builder/issues/222) and
-  [#347](https://github.com/agent-federation/contract-builder/issues/347).
+  `@agent-federation/pap-verifier`, GitHub Releases, `pap-vX.Y.Z`, Node-compatible `dist/`), and
+  **built** on 2026-12-03/04. T2 is now met (§3). What exists, all in
+  [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier):
+  - `@agent-federation/pap-verifier@0.1.0` on npm (`dist.integrity`
+    `sha512-8AZQhawEEzQjcMVidhtmzi8472Pp9tLbcpWspqiC2UtOsdPAq+k2z1LrfFYfKOH7WCk/WKfLohn3XGqt0PsOBQ==`)
+    and the `pap-v0.1.0` GitHub Release, carrying the tarball + `SHA256SUMS`, the
+    conformance inputs + `CONFORMANCE-INPUTS.sha256` + `CONFORMANCE-MANIFEST.json`, and
+    release notes. Offline check is `sha256sum -c` (GNU coreutils) or `shasum -a 256 -c`
+    (stock macOS); install is `npm install` with no network and no Bun.
+  - `implementationDigest` is derived from the build closure (§5.3) — 28 emitted modules,
+    derived twice by `bun run build` and re-verified against the emit — not a
+    hand-maintained constant.
+  - H2 same-environment reproducibility: `bun run h2` builds in two fresh trees under pinned
+    inputs (commit, Bun, Node, `bun.lock`, OS/arch) and reports
+    `REPRODUCIBLE_BYTE_IDENTICAL`; it runs in CI.
+  Tracked by [#222](https://github.com/agent-federation/contract-builder/issues/222) and
+  [#347](https://github.com/agent-federation/contract-builder/issues/347); the implementation
+  landed as [pap-verifier#7–#11](https://github.com/agent-federation/pap-verifier/pulls?q=is%3Apr+is%3Amerged).
+  **Two limits stay on the record.** (1) The `0.1.0` tarball predates the H2 harness, so the
+  H2 result attests the tree at the merged head, not those published bytes; the next release
+  is the first that can carry the evidence. (2) H2 is same-environment by construction — the
+  H2 definition in [`core-000-self-build-poc.md`](../architecture/core-000-self-build-poc.md)
+  excludes cross-platform, cross-architecture and cross-Bun-version equality — so nothing here
+  claims the artifact rebuilds identically on a different OS or toolchain.
 
 **Wrapper decision for `bun run pap` (this is the "documented compatibility wrapper" step 6 asks
 for).** The root `package.json` scripts `pap` and `pap:test`, the `pap` bin and the `pap/` tree
@@ -123,7 +146,7 @@ that would leave no working path to the verifier from this repository.
 
 - This record is documentation only: it changes no verifier behavior, schema, fixture, test, case set, spec, profile, contract or generated artifact.
 - It does not close Gate 2, does not satisfy RFC §9.1, and does not make the in-repo verifier a released product.
-- It does not change C6, H2 or H3: the independent Phase 2a result remains `EXECUTED / UNSUPPORTED`, cross-environment reproducibility remains `NOT_TESTED`, and no claim is promoted to `independently_verified`.
+- It does not change C6 or H3: the independent Phase 2a result remains `EXECUTED / UNSUPPORTED` and no claim is promoted to `independently_verified`. H2 is no longer `NOT_TESTED` — same-environment reproducibility is evidenced by `bun run h2` in the new repository's CI (§6.6 step 3) — but that result is about the verifier build, not about C6, and it does not show cross-platform or cross-version determinism.
 - Until the three triggers hold, the enforced in-repo boundary and the independent pre-review stay in force. A future decision that changes the packaging boundary must be recorded as a new dated decision, not inferred from an implementation or CI change.
 
 ## 8. Authorized documentation changes
