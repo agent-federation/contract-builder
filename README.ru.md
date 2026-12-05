@@ -51,7 +51,7 @@
 
 ```bash
 bun install --frozen-lockfile
-# Верификатор — пиннованный релиз agent-federation/pap-verifier; ему нужен
+# Верификатор — зафиксированный релиз agent-federation/pap-verifier; ему нужен
 # каталог PAP-пакета (например, созданный `bun run pack:core000 --out <DIR>`).
 bun pipeline/run-verifier.ts verify <PACKAGE>
 ```
@@ -132,7 +132,7 @@ bun run check:all   # пересобирает самоконтракт CORE-000
 | `spec/` | движок: CLI сборщика и предметно-нейтральное ядро (`lib/`) |
 | `profiles/` | `core000/` (профиль самоконтракта) и `example/` (синтетический исполняемый профиль-фикстура) |
 | `contracts/core000/` | самоконтракт CORE-000: объявленные входы, harness, сгенерированный артефакт |
-| `pipeline/` | сторона производителя: детерминированный упаковщик PAP для CORE-000, гейт trust-policy и батч независимой верификации (C4/C6); сам верификатор живёт в [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier) и используется здесь как пиннованный релиз |
+| `pipeline/` | сторона производителя: детерминированный упаковщик PAP для CORE-000, гейт trust-policy и батч независимой верификации (C4/C6); сам верификатор живёт в [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier) и используется здесь как зафиксированный релиз |
 | `scripts/` | детерминированные CI-помощники: проверка ссылок в документации и нижние границы покрытия |
 | `.github/` | CI- и CodeQL-воркфлоу, шаблоны issue/PR, CODEOWNERS, Renovate |
 | `docs/` | публичный контракт движка, RFC, записи решений, статус реализации |
@@ -256,7 +256,7 @@ trace; его форма и стабильные коды — в
 | `bun run coverage` / `bun run coverage:check` | набор тестов с lcov-отчётом; применение нижних границ покрытия in-process |
 | `bun run gate:core000 --report <file> --policy <file> --out <file>` | гейт приёмки поверх отчёта верификации PAP |
 | `bun run pipeline:independent --out <dir>` | эталонный плюс три независимых верификатора Phase 2a на одном пакете (C6) |
-| `bun pipeline/run-verifier.ts verify <PACKAGE>` | пиннованный релизный верификатор PAP v0.1: `verify`, `inspect`, `explain` |
+| `bun pipeline/run-verifier.ts verify <PACKAGE>` | зафиксированный релизный верификатор PAP v0.1: `verify`, `inspect`, `explain` |
 | `bun run pack:core000` | детерминированный упаковщик PAP для CORE-000 (сторона производителя) |
 
 CI (`.github/workflows/ci.yml`) выполняет по порядку `bun install --frozen-lockfile`,
