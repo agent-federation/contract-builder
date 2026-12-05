@@ -6,8 +6,7 @@ agent. English only. Read this before your first change.
 ## What this repository is
 
 `contract-builder` is the build engine for machine-readable normative
-specifications, plus the engine's own self-contract and the independent PAP
-v0.1 verifier. `spec/` holds the engine (the builder CLI and `lib/`); it
+specifications, plus the engine's own self-contract. `spec/` holds the engine (the builder CLI and `lib/`); it
 contains no project data. `contracts/core000/` declares the engine's public
 contract as a project, and `profiles/core000/` is its profile; the generated
 artifact lives at `contracts/core000/output/CORE-000.draft.md`. The synthetic
@@ -18,8 +17,10 @@ fixtures, tests and artifact rule — lives in the UIA repository
 (`agent-federation/uia`), extracted under
 [ODR-ENG-003](docs/decisions/ODR-ENG-003-core-001-project-extraction.md); the
 engine resolves the project through `engineRoot`, never through a
-cross-repository build step. `pap/` holds the independent Portable Assurance
-Package v0.1 verifier; it never imports `spec/` or `profiles/`.
+cross-repository build step. The independent Portable Assurance Package v0.1
+verifier lives at [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier);
+it never imports `spec/` or `profiles/`, and this repository consumes it only
+through the pinned release (`pipeline/verifier-release.ts`).
 
 ## Commands
 
@@ -37,8 +38,6 @@ bun run coverage:check          # enforce the in-process coverage floors
 bun test                        # run the test suite without coverage
 bun run check:all               # CORE-000 artifact verification (S2.2)
 bun pipeline/run-verifier.ts verify <PACKAGE> # the pinned *released* verifier
-bun run pap -- verify <PACKAGE> # the transitional in-repo copy; see pap/README.md
-bun run pap:test                # the transitional copy's suite
 bun run pack:core000 --out <DIR> # CORE-000 PAP producer; writes outside the checkout only
 bun run gate:core000 --report <FILE> --policy <FILE> --out <FILE> # acceptance gate over a PAP report
 bun run pipeline:test           # producer, gate, release gate, CI helper and independent-batch tests
@@ -109,15 +108,12 @@ The CORE-001 artifact rule moved to the UIA repository with the project
   diagnostic-code registry, the CORE-000 decision/execution records, the
   extraction decision records and the design record (historical, CORE-001
   sections archived).
-- `pap/` — the independent PAP v0.1 verifier (`src/`, `bin/`, `schemas/`,
-  `fixtures/pap-v0.1/`, `tests/`); its README holds the verifier commands and
-  conformance notes.
 - `pipeline/` — the producer side of PAP, outside the verifier boundary: the
   deterministic CORE-000 packer (`pack:core000`), the acceptance gate
   (`gate:core000`), the release-tag check (`release:check`), the CORE-000 trust
-  policy, the CI helpers and the independent-verification batch; `pap/` never
-  imports it. The mapping and the gate rule are in
-  `docs/architecture/sdlc-pipeline.md`.
+  policy, the CI helpers and the independent-verification batch; the released
+  verifier at `agent-federation/pap-verifier` never imports it. The mapping and
+  the gate rule are in `docs/architecture/sdlc-pipeline.md`.
 - `scripts/` — deterministic CI helpers: `check-docs-links.ts` (local relative
   link/anchor check) and `check-coverage.ts` (in-process coverage floors).
 
@@ -138,9 +134,9 @@ Run the required gates locally before opening a pull request; CI enforces the sa
   are examples and are ignored. Fix a broken link; do not weaken the checker.
 - **Coverage policy.** `bun run coverage` writes `coverage/lcov.info` and
   `bun run coverage:check` (`scripts/check-coverage.ts`) enforces line floors on
-  the in-process measured areas (`spec/`, `profiles/`, `pipeline/`). `pap/` is
-  excluded because its tests spawn the CLI, so its in-process percentage is
-  misleading; there is no global threshold. The measured baseline, floors and
+  the in-process measured areas (`spec/`, `profiles/`, `pipeline/`). The
+  verifier is measured in its own repository
+  (`agent-federation/pap-verifier`); there is no global threshold. The measured baseline, floors and
   rationale live in `CONTRIBUTING.md`. Raise a floor when coverage rises;
   lowering one needs a stated reason in the pull request.
 - **Code scanning.** `.github/workflows/codeql.yml` runs CodeQL for
@@ -169,7 +165,7 @@ documentation facts honest:
   `contracts/core000/claims.yml`; update the sentence in the same pull request that changes the
   register.
 - **Diagnostic-code registry.** Every `core.*`/`pap.*` code emitted from production TypeScript
-  under `spec/`, `profiles/`, `pap/src/`, `pipeline/` and `contracts/` must appear in
+  under `spec/`, `profiles/`, `pipeline/` and `contracts/` must appear in
   `docs/architecture/diagnostic-code-registry.md`. Add the row in the same pull request as the
   emitted code. The registry's exact-match allowlist is only for namespaced identifiers that are
   not diagnostics (digest domains, verifier identities); never allowlist a real diagnostic, and
@@ -191,7 +187,7 @@ source roots above: `bun test tests/docs-freshness.test.ts`.
   unrelated fix into a documentation, feature or fix pull request.
 - **Size guideline.** Aim for at most 400 changed lines, excluding generated
   artifacts (`contracts/core000/output/`), fixtures and goldens
-  (`tests/fixtures/`, `pap/fixtures/`, `tests/golden/`). Split a larger change
+  (`tests/fixtures/`, `tests/golden/`). Split a larger change
   into independent pull requests; when it cannot be split, state why in the
   pull request.
 - Open the pull request with the
@@ -235,7 +231,7 @@ organisation** the work touches: `contract-builder`, `blind-lab`, and the
   request. Branch protection makes the merge rule technical: the agent can push
   branches and open pull requests, but it cannot merge, and its approval cannot
   satisfy the Code Owner review requirement.
-- Before merge, code pull requests (changes under `pap/`, `spec/lib/`,
+- Before merge, code pull requests (changes under `spec/lib/`,
   `profiles/` or `contracts/`) need an independent-family pre-review with
   the independent-family reviewer from `docs/agents/pre-review.md` —
   `glm-5.3-flash` by default on the `opencode-go` route, escalating to

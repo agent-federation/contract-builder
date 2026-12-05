@@ -20,8 +20,11 @@ import {
   type MappingInput,
 } from "../mapping.js";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
-const base = path.join(root, "pap", "fixtures", "pap-v0.1", "base");
+const root = fileURLToPath(new URL(".", import.meta.url));
+// The RFC §12 `base` vector package, vendored byte-identically from the former
+// pap/fixtures corpus (the verifier now lives at agent-federation/pap-verifier,
+// which publishes the same corpus as the checksummed conformance inputs).
+const base = path.join(root, "fixtures", "pap-v0.1", "base");
 
 const read = (relative: string): Promise<Uint8Array> =>
   readFile(path.join(base, relative)).then((bytes) => new Uint8Array(bytes));

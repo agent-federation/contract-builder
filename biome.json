@@ -10,8 +10,8 @@
       "!**/.agents",
       "!spec/output",
       "!contracts/core000/output",
-      "!pap/fixtures",
       "!fixtures",
+      "!pipeline/tests/fixtures",
       "!tests/golden",
       "!coverage",
       "!**/*.lock",
@@ -55,8 +55,7 @@
         "spec/**/*.json",
         "contracts/**/*.json",
         "pipeline/policy/**",
-        "pipeline/schemas/**",
-        "pap/schemas/**"
+        "pipeline/schemas/**"
       ],
       "formatter": {
         "enabled": false
