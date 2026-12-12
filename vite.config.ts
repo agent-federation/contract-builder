@@ -33,8 +33,25 @@ export default defineConfig(() => ({
       include: "**/*.svg?react",
     }),
   ],
+  // Pre-bundle every runtime dependency up front. Without this, Vite discovers
+  // a dependency mid-session, re-runs esbuild and restarts the server — and each
+  // restart costs memory in a sandbox with a hard container cap. Listing them
+  // makes cold starts deterministic.
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react-router",
+      "motion/react",
+      "lucide-react",
+      "react-icons/si",
+    ],
+  },
   server: {
     allowedHosts: true as const,
     hmr: false,
+    // Build output is not source; don't let it wake the watcher.
+    watch: { ignored: ["**/dist/**"] },
   },
 }));
