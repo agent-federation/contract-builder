@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { VERIFIER_RELEASE } from "../verifier-pin.js";
 import {
   assembleBatch,
   INDEPENDENT_PINS,
@@ -20,7 +21,12 @@ export const IDENTITY = `sha256:${"a".repeat(64)}`;
 export const POLICY_ID = "policy-core000-unsigned-2026-11";
 export const POLICY_DIGEST = `sha256:${"b".repeat(64)}`;
 export const COMMIT = "c".repeat(40);
-export const REFERENCE_DIGEST = `sha256:${"9".repeat(64)}`;
+/**
+ * The reference verifier is a released artifact since the C6 re-point
+ * (ODR-PAP-007 §6.5), so a fixture report claiming to come from it must carry the
+ * released build's own digest, not a placeholder: the batch now pins it.
+ */
+export const REFERENCE_DIGEST = VERIFIER_RELEASE.implementationDigest;
 
 export const MANIFEST = `${JSON.stringify(
   {

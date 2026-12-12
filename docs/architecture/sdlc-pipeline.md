@@ -171,9 +171,9 @@ Scripts: `bun run pack:core000`, `bun run gate:core000`, `bun run pipeline:test`
 
 1. build CORE-000 in a temporary workspace (Q9-style, no checkout mutation);
 2. pack twice; require byte-identical package files and `packageIdentity` (verifier output);
-3. `bun run pap -- verify <tmp package> --trust-policy pipeline/policy/core000-trust-policy.json --format json --now <pinned> > report.json`;
+3. `bun pipeline/run-verifier.ts verify <tmp package> --trust-policy pipeline/policy/core000-trust-policy.json --format json --now <pinned> > report.json` — the verifier is the **pinned released artifact**, not a checkout (see §8.1);
 4. `bun run gate:core000 report.json > acceptance-decision.json`; upload both files as CI artifacts;
-5. fail the job on `NOT_ACCEPTED`, invalid schema, non-deterministic package, or any unexpected diagnostic; no network, no secrets;
+5. fail the job on `NOT_ACCEPTED`, invalid schema, non-deterministic package, or any unexpected diagnostic; no secrets. The job makes exactly one network request — fetching the pinned verifier release, checksum-verified against that release's `SHA256SUMS` (§8.1) — and nothing the verifier itself does touches the network;
 6. a separate `pipeline-independent` job runs the pinned independent verifier when its artifact is available, records `NOT_PERFORMED`/`INCOMPLETE`/`UNSUPPORTED` explicitly, never turns an unsupported result into a pass, and does not block the reference job; its reports feed the C6 evidence record (§5.1).
 
 ## 8. Phases
@@ -186,6 +186,56 @@ Scripts: `bun run pack:core000`, `bun run gate:core000`, `bun run pipeline:test`
 | C4 | CI `pipeline` job | chain runs on PRs; deterministic package; gate fails closed; artifacts uploaded |
 | C5 | Artifact envelope (#130) decision; C5b implements the templates/artifacts/goldens | common elements decided; envelope rendered in both artifacts with regenerated artifacts and goldens updated; no domain merge |
 | C6 (required) | Independent-verifier evidence and comparison matrix | reference + three independent verifier runs (the #135 bar); committed `docs/architecture/pipeline-evidence.md` + `implementation-status.md` H2/H3 update; differences/limitations explicit; `NOT_PERFORMED` does not close the stream |
+
+### 8.1 Which verifier produces the evidence (C6/Gate-3 re-point, 2026-12-04)
+
+ODR-PAP-007 §6.5 asks the evidence to point at the **released artifact** — its checksum and
+`implementationDigest` — rather than at a repository checkout. From this change the pipeline does
+exactly that:
+
+| What | Where |
+|---|---|
+| the pinned release (tag, tarball SHA-256, `implementationDigest`, deciding record) | `pipeline/verifier-pin.ts` |
+| fetch + verify + unpack, and the digest read-back from the running binary | `pipeline/verifier-release.ts` |
+| the one CLI the pipeline runs | `pipeline/run-verifier.ts` |
+
+Three properties hold, and each one is the reason for the module that enforces it:
+
+1. **The bytes are identified, not implied.** The tarball's SHA-256 must equal the pin, which is
+   the figure the release publishes in `SHA256SUMS`; the unpack directory is named after that
+   checksum so a stale artifact cannot be reused under the same name.
+2. **The checksum is not the only check.** The artifact must also *report* the pinned
+   `implementationDigest` when run. The checksum covers the transported bytes; the digest covers
+   the closure the build hashed. A build substituted before packaging passes the first and fails
+   the second.
+3. **No silent fallback.** A missing, corrupt or mismatched artifact fails the job with the reason
+   and a `70` (internal) exit code. It never falls back to a checkout, because then the record
+   would not say which verifier produced it — the ambiguity this re-point exists to remove.
+
+**What is re-pointed.** All three consumers, not just the gate:
+
+| Consumer | Re-pointed to |
+|---|---|
+| the `pipeline` CI job and `pipeline/tests/{pack,gate,package-fail-closed}` | `pipeline/run-verifier.ts` → the released entry |
+| the C6 batch (`pipeline/independent.ts`) reference execution | the released entry directly |
+| the C6 batch's recorded reference identity | the pin's `releaseTag` + `tarballSha256` + `implementationDigest` (`kind: "released-artifact"`) |
+
+The last row matters as much as the first two: once the reference is a release, the batch can no
+longer *record* it as `in-repo` with a checkout commit, and it can no longer accept a reference
+report that merely carries *some* `implementationDigest` — it must be the pinned one. A batch that
+accepted any digest would let a different build stand in for the artifact the evidence names.
+
+CI fetches the release with `gh release download` and checks it against `SHA256SUMS` before the
+job runs; tests take the artifact from `PAP_VERIFIER_TARBALL` or a local copy and never fetch over
+the network, so a test run is offline and knows what it used.
+
+**Nothing extracted is reused.** The tarball is checksum-verified on every resolution and unpacked
+into a directory private to the running process, removed when that process exits. An earlier
+design cached the extracted tree under the checksum and reused it when the entry point was
+present; that trusted whatever was on disk — a modified `node-entry.js` can report the expected
+`implementationDigest` for `--version` and execute different code for `verify`, which was
+reproduced before the design changed. The checksum names the tarball, not the tree, so a cached
+extraction is never a substitute for verifying and unpacking the bytes again.
 
 ## 9. Decisions requested (D1–D7)
 

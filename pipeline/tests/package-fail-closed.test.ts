@@ -25,6 +25,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Ajv2020Module from "ajv/dist/2020.js";
 import { gateCore000, type AcceptanceDecision, type GateResult } from "../gate.js";
+import { resolveVerifierRelease } from "../verifier-release.js";
 
 const Ajv2020 = Ajv2020Module as unknown as new (options: Record<string, unknown>) => any;
 
@@ -69,7 +70,7 @@ let decisionCount = 0;
 /** `pap verify` with the CORE-000 policy at the pinned time; the report must be Appendix C valid. */
 function verify(dir: string) {
   const result = run([
-    "pap/src/cli.ts",
+    resolveVerifierRelease().entry,
     "verify",
     dir,
     "--trust-policy",

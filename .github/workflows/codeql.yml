@@ -43,6 +43,9 @@ jobs:
           # The extended suite covers prototype pollution, unsafe path handling
           # and similar TypeScript patterns beyond the default queries.
           queries: security-extended
+          # Path exclusions live in one reviewed file instead of inline
+          # suppressions scattered through the code; see the comments there.
+          config-file: ./.github/codeql/codeql-config.yml
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3

@@ -39,6 +39,29 @@ import {
   reportFor,
 } from "./support.js";
 
+test("the reference is pinned to the released artifact's identity", async () => {
+  // ODR-PAP-007 §6.5: the reference is the published release. A batch that
+  // reported some other build under the reference name would be evidence about a
+  // verifier nobody can identify, so the digest is checked against the pin rather
+  // than merely required to be present (pre-review P1 on #354).
+  const substituted = defaultExecutions().map((execution) =>
+    execution.name === "reference"
+      ? executionFor(
+          "reference",
+          reportFor("reference", { implementationDigest: `sha256:${"9".repeat(64)}` }),
+          0,
+        )
+      : execution,
+  );
+  const { problems } = await assembleValidated(optionsWith(substituted));
+  assert.ok(
+    problems.some((problem) =>
+      /reference: implementationDigest .* does not match the pinned release/.test(problem),
+    ),
+    `a substituted reference digest must be rejected, problems were: ${JSON.stringify(problems)}`,
+  );
+});
+
 test("a valid batch agrees on packageIdentity and records UNSUPPORTED as executed", async () => {
   const { batch, problems } = await assembleValidated(optionsWith(defaultExecutions()));
   assert.deepEqual(problems, []);

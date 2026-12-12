@@ -20,6 +20,7 @@ import {
 } from "../mapping.js";
 import { packCore000, REPO_ROOT, assertOutsideRepository } from "../pack.js";
 import { prepareWorkspace } from "../../contracts/core000/run.js";
+import { resolveVerifierRelease } from "../verifier-release.js";
 
 const Ajv2020 = Ajv2020Module as unknown as new (options: Record<string, unknown>) => any;
 
@@ -80,8 +81,16 @@ async function readBytes(file: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(file));
 }
 
+/**
+ * Verify with the **released artifact**, not a checkout: the repository stopped
+ * owning the implementation when the verifier was split out (ODR-PAP-007 §6.5).
+ * `resolveVerifierRelease` verifies the published checksum and reads
+ * `implementationDigest` back from the running binary before returning a path, so
+ * a test that passes here passed against identifiable bytes.
+ */
 function verifyPackage(packageDir: string): SpawnResult {
-  return run(["pap/src/cli.ts", "verify", packageDir, "--format", "json", "--now", FIXED_NOW]);
+  const entry = resolveVerifierRelease().entry;
+  return run([entry, "verify", packageDir, "--format", "json", "--now", FIXED_NOW]);
 }
 
 let validateReport: (report: unknown) => boolean = () => false;

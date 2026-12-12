@@ -36,8 +36,9 @@ bun run coverage                # test suite with lcov coverage output
 bun run coverage:check          # enforce the in-process coverage floors
 bun test                        # run the test suite without coverage
 bun run check:all               # CORE-000 artifact verification (S2.2)
-bun run pap -- verify <PACKAGE> # PAP v0.1 verifier; see pap/README.md
-bun run pap:test                # PAP vectors, conformance corpus, hostile input, CLI
+bun pipeline/run-verifier.ts verify <PACKAGE> # the pinned *released* verifier
+bun run pap -- verify <PACKAGE> # the transitional in-repo copy; see pap/README.md
+bun run pap:test                # the transitional copy's suite
 bun run pack:core000 --out <DIR> # CORE-000 PAP producer; writes outside the checkout only
 bun run gate:core000 --report <FILE> --policy <FILE> --out <FILE> # acceptance gate over a PAP report
 bun run pipeline:test           # producer, gate, release gate, CI helper and independent-batch tests
@@ -49,7 +50,7 @@ CI (`.github/workflows/ci.yml`, job `check`) runs, in this order:
 `bun run coverage:check`, `bun run check:all`.
 All steps must be green before a pull request can land. Two jobs that are not
 required statuses yet run after `check`: `pipeline` (the CORE-000 chain —
-`pack:core000` twice, `pap verify`, `gate:core000`) and `pipeline-independent`
+`pack:core000` twice, the released `pap verify`, `gate:core000`) and `pipeline-independent`
 (C6: the reference verifier plus three independent verifiers on one package).
 
 To build a project by hand (for example the engine fixture or a UIA checkout),
