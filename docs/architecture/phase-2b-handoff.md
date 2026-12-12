@@ -1,7 +1,7 @@
 # Phase 2b handoff — independent implementations of the three required PAP checks
 
 **Status:** planning and fixture material for [issue #333](https://github.com/agent-federation/contract-builder/issues/333). Delivery is handed to a fresh **blind-lab** session. This document is the brief for that session; nothing in the repository implements a check independently yet.
-**Tracking:** T1 of [`ODR-PAP-007`](../decisions/ODR-PAP-007-pap-verifier-packaging.md); the comparison profile is [`ODR-PAP-009`](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md); the case set is [`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json).
+**Tracking:** T1 of [`ODR-PAP-007`](../decisions/ODR-PAP-007-pap-verifier-packaging.md); the comparison profile is [`ODR-PAP-009`](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md); the case set is [`cases-phase2b.json`](https://github.com/agent-federation/pap-verifier/blob/main/fixtures/pap-v0.1/cases-phase2b.json).
 **Handoff baseline:** `contract-builder` `5765c76` (2026-12-02).
 
 ## 1. What "Phase 2b" means here
@@ -29,7 +29,7 @@ An implementation must be buildable from the normative text alone:
 | RFC Appendix D.1, D.2, D.5 and `pap/schemas/check-record.schema.json` | claim-file shapes and the check-record schema |
 | RFC Appendix J.2–J.3 | the stable diagnostic codes a check may emit |
 | [`ODR-PAP-009`](../decisions/ODR-PAP-009-phase-2b-conformance-profile.md) | what is compared, at what granularity, and the seven recorded ambiguities (A1–A7) |
-| [`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json) | the 17 case **inputs** only — `fixture` and `command`. The `expect` block is the harness owner's oracle: an implementation that reads it tunes to expected outcomes instead of implementing the check, so it is withheld from the implementation session and handed over only after the reports exist |
+| [`cases-phase2b.json`](https://github.com/agent-federation/pap-verifier/blob/main/fixtures/pap-v0.1/cases-phase2b.json) | the 17 case **inputs** only — `fixture` and `command`. The `expect` block is the harness owner's oracle: an implementation that reads it tunes to expected outcomes instead of implementing the check, so it is withheld from the implementation session and handed over only after the reports exist |
 
 Do **not** port the reference implementation in `pap/src/`. The point of the exercise is a second
 reading of the spec; that is also why the comparison is field by field and why the harness compares

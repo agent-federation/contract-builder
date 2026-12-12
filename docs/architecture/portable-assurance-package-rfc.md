@@ -2233,6 +2233,17 @@ ship the verifier as a subcommand of its own CLI.
 > therefore remains a **recorded non-conformance**, narrowed from "not a separate project" to
 > "separate project, no published distribution"; Gate 2 remains open.
 
+> **Implementation status (2026-12-05).** The in-repo compatibility wrapper is retired. The
+> transitional `bun run pap` entry point, `bun run pap:test`, the `pap` bin and the `pap/` tree
+> were removed by the wrapper-retirement pull request [#355](https://github.com/agent-federation/contract-builder/pull/355), drafted on 2026-12-05, whose merge is
+> gated to on/after 2027-01-15 by
+> [ODR-PAP-007 §6.6](../decisions/ODR-PAP-007-pap-verifier-packaging.md). This repository
+> consumes the verifier only through the pinned `pap-v0.1.0` release
+> (`pipeline/verifier-release.ts`, tarball SHA-256
+> `adbf3a17bf93bc115b0a1e1b980f225f5125d3792533488458161566ee7fdf36`); requirement 2's
+> producer-independence boundary is now physical in this repository, not a wrapper, and the
+> distribution requirements (1, 3, 5) continue to be evidenced in the verifier's own repository.
+
 ### 9.2 Command surface, options, `--version`, `--help`
 
 ```text

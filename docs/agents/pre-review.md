@@ -4,7 +4,7 @@ This page is the recipe for [ODR-PROC-002](../decisions/ODR-PROC-002-independent
 
 ## When it is required
 
-- **Required** for PRs that change code under `pap/`, `spec/lib/`, `profiles/` or `contracts/`.
+- **Required** for PRs that change code under `spec/lib/`, `profiles/` or `contracts/`.
 - **Optional** for documentation-, config- and generated-artifact-only PRs.
 - Run it on the PR **head**; re-run after a material change (P1/P2 fix, rebase, new commits).
 
@@ -55,7 +55,7 @@ return results;
 Default is `glm-5.3-flash`. Re-run the same head with `glm-5.3` (paid) when any of:
 
 - the flash review returns a P1 or P2;
-- the PR touches a contract/verdict/security-critical surface: `docs/architecture/engine-public-contract.md`, the RFC, a decision record, or engine/verifier code (`pap/src/state.ts`, `pap/src/report.ts`, `pap/src/verify.ts`, `pap/src/signatures.ts`, `pap/src/decode.ts`, `pap/src/paths.ts`, `spec/lib/identity.ts`, `spec/lib/build.ts`);
+- the PR touches a contract/verdict/security-critical surface: `docs/architecture/engine-public-contract.md`, the RFC, a decision record, or engine code (`spec/lib/identity.ts`, `spec/lib/build.ts`); verifier code lives in `agent-federation/pap-verifier` and is reviewed there;
 - the maintainer asks.
 
 Record both runs (model, head, verdict, findings) and union the findings. Docs-only/low-risk PRs may stay flash-only. The A/B evidence for this policy is in ODR-PROC-002 §6: on PR #192 each model found a real P2 the other missed.

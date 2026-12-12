@@ -42,7 +42,7 @@ Formatting and linting use [Biome](https://biomejs.dev/) (pinned `@biomejs/biome
 - `bun run format` — rewrite files with the formatter;
 - `bun run format:check` — report formatting differences without writing.
 
-Formatting is enforced in CI. Run `bun run format` on the files your change touches, and do **not** mix a repository-wide reformat into a feature, fix or documentation PR — a formatting-only change is its own PR. Generated artifacts (`contracts/core000/output/`), fixtures and goldens (`pap/fixtures/`, `tests/fixtures/`, `tests/golden/`), `coverage/` and lockfiles are excluded in `biome.json`; the content-addressed profile and input files are excluded from formatting (they are still linted) so their build digests do not change. Do not reformat any of them by hand.
+Formatting is enforced in CI. Run `bun run format` on the files your change touches, and do **not** mix a repository-wide reformat into a feature, fix or documentation PR — a formatting-only change is its own PR. Generated artifacts (`contracts/core000/output/`), fixtures and goldens (`tests/fixtures/`, `tests/golden/`), `coverage/` and lockfiles are excluded in `biome.json`; the content-addressed profile and input files are excluded from formatting (they are still linted) so their build digests do not change. Do not reformat any of them by hand.
 
 ### Documentation links
 
@@ -56,13 +56,13 @@ External `http(s)` URLs are deliberately **not** checked by the pull-request gat
 
 - **Engine-contract snapshot.** `docs/architecture/implementation-status.md` records the SHA-256 of the whole `docs/architecture/engine-public-contract.md`, over LF-normalized bytes. If you change the contract, update the recorded hash in the same pull request. The test failure prints the hash it computed, so copy that value into the snapshot sentence; a stale hash fails.
 - **CORE-000 claim count.** The same status matrix states the number of claims in `contracts/core000/claims.yml`. Update the sentence in the same pull request that changes the register.
-- **Diagnostic-code registry.** Every `core.*`/`pap.*` code emitted from production TypeScript under `spec/`, `profiles/`, `pap/src/`, `pipeline/` and `contracts/` must appear in [`docs/architecture/diagnostic-code-registry.md`](docs/architecture/diagnostic-code-registry.md). Add the row in the same pull request as the emitted code. The registry's exact-match allowlist is only for namespaced identifiers that are not diagnostics (digest domains, verifier identities) and each entry states why; never allowlist a real diagnostic and remove an entry when its last use disappears. There is no glob or prefix suppression.
+- **Diagnostic-code registry.** Every `core.*`/`pap.*` code emitted from production TypeScript under `spec/`, `profiles/`, `pipeline/` and `contracts/` must appear in [`docs/architecture/diagnostic-code-registry.md`](docs/architecture/diagnostic-code-registry.md). Add the row in the same pull request as the emitted code. The registry's exact-match allowlist is only for namespaced identifiers that are not diagnostics (digest domains, verifier identities) and each entry states why; never allowlist a real diagnostic and remove an entry when its last use disappears. There is no glob or prefix suppression.
 
 Run the focused check with `bun test tests/docs-freshness.test.ts`.
 
 ### Coverage policy
 
-`bun run coverage` runs the suite and writes `coverage/lcov.info`; `bun run coverage:check` (`scripts/check-coverage.ts`) enforces line-coverage floors on the **in-process measured** areas only. `pap/` is excluded: its tests exercise the verifier by spawning the CLI, so an in-process percentage there is misleading (the #137 audit measured `manifest.ts` at ~3.31% for that reason). There is no global threshold.
+`bun run coverage` runs the suite and writes `coverage/lcov.info`; `bun run coverage:check` (`scripts/check-coverage.ts`) enforces line-coverage floors on the **in-process measured** areas only. The verifier's former in-repo copy (`pap/`, now `agent-federation/pap-verifier`) was excluded: its tests exercise the verifier by spawning the CLI, so an in-process percentage there is misleading (the #137 audit measured `manifest.ts` at ~3.31% for that reason); the verifier's own coverage policy lives in that repository. There is no global threshold.
 
 Measured at `b4927c4` with `bun run coverage`:
 
@@ -87,11 +87,11 @@ The repository-managed CodeQL workflow (`.github/workflows/codeql.yml`) analyzes
 - **Title**: [Conventional Commits](https://www.conventionalcommits.org/) — `feat:`, `fix:`, `docs:`, `test:`, `chore:`, etc.
 - **Branch**: `<type>/<issue#>-<slug>` from up-to-date `main`, for example `fix/142-envelope-limit`.
 - **Body**: English; state what changed and which command verified it (e.g. `bun run check:all`). Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md), including its pre-review record, risk/rollback and checklist sections.
-- **One concern per PR; size guideline**: aim for at most 400 changed lines, excluding generated artifacts (`contracts/core000/output/`), fixtures and goldens (`tests/fixtures/`, `pap/fixtures/`, `tests/golden/`). Split when larger; if that is not feasible, state why in the PR.
+- **One concern per PR; size guideline**: aim for at most 400 changed lines, excluding generated artifacts (`contracts/core000/output/`), fixtures and goldens (`tests/fixtures/`, `tests/golden/`). Split when larger; if that is not feasible, state why in the PR.
 - **Never** push directly to `main` or force-push to `main`. `main` is protected: one approving Code Owner review (`.github/CODEOWNERS`), the strict `check` status, resolved conversations, and merge restricted to the maintainer. The sole bypass is the maintainer's documented admin bypass.
 - **Never force-push a branch under review without a delta pre-review**: re-run the independent pre-review against the new head and record it in the PR. Rewrite history only when the review requires it.
 - An automated agent (`it-start`) may open PRs; **only a human merges**. Agents must not enable auto-merge. Agent-authored PRs pass the same gates as human ones, and the pre-review record is mandatory for code changes. The platform enforces the merge rule: the agent cannot merge, and its approval cannot satisfy the Code Owner review requirement.
-- **Independent pre-review**: code PRs (changes under `pap/`, `spec/lib/`, `profiles/`, `contracts/`) need a pre-merge review by a different model family (GLM-5.3-flash by default, escalating to GLM-5.3, in a DeepSeek Harness session), recorded in the PR. It is advisory: CI, the Code Owner review and the human merge still gate. See `docs/agents/pre-review.md`. Documentation- and config-only PRs may skip it; record `docs-only, skipped: <reason>` in the PR.
+- **Independent pre-review**: code PRs (changes under `spec/lib/`, `profiles/`, `contracts/`) need a pre-merge review by a different model family (GLM-5.3-flash by default, escalating to GLM-5.3, in a DeepSeek Harness session), recorded in the PR. It is advisory: CI, the Code Owner review and the human merge still gate. See `docs/agents/pre-review.md`. Documentation- and config-only PRs may skip it; record `docs-only, skipped: <reason>` in the PR.
 - **Issue templates**: bug, architecture, hardening, tail and debt reports use the forms under `.github/ISSUE_TEMPLATE/`; issue bodies are in English too.
 
 ### Debt register

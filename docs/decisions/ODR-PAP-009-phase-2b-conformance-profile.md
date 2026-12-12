@@ -15,7 +15,7 @@ in `agent-federation/contract-builder-independent`), [ODR-PAP-003](ODR-PAP-003-p
 [ODR-PAP-005](ODR-PAP-005-gate-3-closure-phase-2a.md) (Phase 2a closure; this record does not reopen
 it), [ODR-PAP-006](ODR-PAP-006-pap-verdict-model.md),
 [`pipeline-evidence.md`](../architecture/pipeline-evidence.md) (C6, Phase 2a), the case set
-[`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json).
+[`cases-phase2b.json`](https://github.com/agent-federation/pap-verifier/blob/main/fixtures/pap-v0.1/cases-phase2b.json).
 
 ## 1. Context
 
@@ -56,8 +56,8 @@ same case.
 
 ### 2.2 The compared case set
 
-[`cases-phase2b.json`](../../pap/fixtures/pap-v0.1/cases-phase2b.json) selects cases from the frozen
-[`cases.json`](../../pap/fixtures/pap-v0.1/cases.json) corpus; it does not add, modify or renumber a
+[`cases-phase2b.json`](https://github.com/agent-federation/pap-verifier/blob/main/fixtures/pap-v0.1/cases-phase2b.json) selects cases from the frozen
+[`cases.json`](https://github.com/agent-federation/pap-verifier/blob/main/fixtures/pap-v0.1/cases.json) corpus; it does not add, modify or renumber a
 case. Its cases are the ones the **Phase 2b gate decides**, which is deliberately narrower than "a case that
 has a check entry":
 
