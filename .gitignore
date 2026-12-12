@@ -3,3 +3,10 @@ coverage/
 .agents/
 *.log
 .DS_Store
+
+# Bun's test runner collects `*.test.ts` anywhere below the working directory.
+# A consumer that checks this repository out as a pinned dependency therefore
+# also sees the spec suites of this repository's own dependencies (js-yaml
+# behind @actions/core) and fails on packages it never installed. Nothing
+# under tests/, pap/ or pipeline/ is affected.
+**/node_modules/**/*.test.ts
