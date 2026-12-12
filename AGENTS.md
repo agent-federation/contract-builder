@@ -21,6 +21,36 @@ engine resolves the project through `engineRoot`, never through a
 cross-repository build step. `pap/` holds the independent Portable Assurance
 Package v0.1 verifier; it never imports `spec/` or `profiles/`.
 
+## Consumer contract
+
+This checkout is also a **dependency**: a consumer checks it out at a revision
+pinned in its own repository (the gateway pins it in `docs/pins.json` and places
+it below its working directory) and runs only the surface it invokes. The gates
+documented in this file (`check`, `pipeline*`, CodeQL) run **here**, on this
+repository; a consumer never inherits them. For the gateway the invoked surface
+is this checkout's `spec/build.ts`, invoked from the gateway's own repository
+root, plus the `yaml`, `ajv` and `nunjucks` modules resolved from this checkout.
+
+The pinned checkout therefore has to stay a well-behaved dependency (#356, #357):
+
+- **Test discovery.** The suites under `tests/`, `pap/tests/` and
+  `pipeline/tests/` belong to this repository's gates, not to a consumer's run.
+  A runner started above the checkout walks into it, so a consumer scopes its run
+  to an explicit file list from its own repository; a positional path filter is
+  not enough. Keep `**/node_modules/**/*.test.ts` in `.gitignore`: without it the
+  dependency spec suites installed here join the consumer's run and fail it on
+  packages the consumer never installed.
+- **Lint configuration.** `biome.json` configures this repository; it is not a
+  nested configuration for a consumer to lint. A consumer lints its own paths,
+  never a bare `biome check .` over the checkout.
+- **Install state.** Never cache `node_modules/` inside the checkout
+  (`actions/cache`, #357): a restored, stale tree reaches the consumer as a
+  broken install. A consumer that needs the engine's dependencies installs them
+  into the checkout with `bun install --frozen-lockfile` and leaves that tree out
+  of the cache.
+- **Pin.** A consumer builds from the SHA whose gates passed and re-checks the
+  pin before a build window; it never follows a branch head.
+
 ## Commands
 
 Requires Bun 1.4+; `packageManager` pins `bun@1.4.2`, which is also the CI
