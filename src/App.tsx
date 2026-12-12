@@ -6,6 +6,9 @@ import Demo from "./pages/Demo";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
+  // `pathname` is the event we react to, not a value the effect reads, so the
+  // dependency is deliberate and the exhaustive-deps suggestion does not apply.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: route change is the trigger
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
   }, [pathname]);

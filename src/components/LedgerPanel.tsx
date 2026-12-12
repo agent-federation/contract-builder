@@ -112,22 +112,19 @@ export function LedgerPanel() {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">
-              Seeded audit records with their hash chain, editable so you can watch the chain
-              break
+              Seeded audit records with their hash chain, editable so you can watch the chain break
             </caption>
             <thead>
               <tr className="border-b border-hairline/60">
-                {["seq", "verdict", "decisionId", "prevDigest", "digest", ""].map(
-                  (heading, i) => (
-                    <th
-                      key={heading || `actions-${i}`}
-                      scope="col"
-                      className="px-4 py-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
-                    >
-                      {heading}
-                    </th>
-                  ),
-                )}
+                {["seq", "verdict", "decisionId", "prevDigest", "digest", ""].map((heading, i) => (
+                  <th
+                    key={heading || `actions-${i}`}
+                    scope="col"
+                    className="px-4 py-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
+                  >
+                    {heading}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -136,7 +133,7 @@ export function LedgerPanel() {
                 const isBad = badIndex === index;
                 return (
                   <tr
-                    key={`${record.seq}-${index}`}
+                    key={record.digest}
                     className={cn(
                       "border-b border-hairline/40 transition-colors duration-150",
                       isBad ? "bg-rejected/10" : index % 2 === 1 ? "bg-surface-2/40" : "",
@@ -229,15 +226,17 @@ export function LedgerPanel() {
       <div className="border-t border-hairline/60 px-4 py-3.5">
         {verdict && !verdict.ok ? (
           <p className="text-[13px] leading-relaxed text-rejected">
-            <span className="font-medium">Chain broken at seq {records?.[badIndex ?? 0]?.seq}.</span>{" "}
-            {verdict.reason}. Nothing was re-signed for you — this is the recomputation refusing
-            to agree with the stored history.
+            <span className="font-medium">
+              Chain broken at seq {records?.[badIndex ?? 0]?.seq}.
+            </span>{" "}
+            {verdict.reason}. Nothing was re-signed for you — this is the recomputation refusing to
+            agree with the stored history.
           </p>
         ) : (
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            Every record&apos;s digest checks out and each <span className="font-mono">prevDigest</span>{" "}
-            links to the one before it. Try <span className="text-foreground">edit</span> or delete a
-            record — the chain notices.
+            Every record&apos;s digest checks out and each{" "}
+            <span className="font-mono">prevDigest</span> links to the one before it. Try{" "}
+            <span className="text-foreground">edit</span> or delete a record — the chain notices.
           </p>
         )}
         <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground/75">

@@ -17,14 +17,14 @@ export const GENESIS = "sha256:0000000000000000000000000000000000000000000000000
 export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) {
-    return "[" + value.map((item) => stableStringify(item)).join(",") + "]";
+    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
   }
   const record = value as Record<string, unknown>;
   return (
     "{" +
     Object.keys(record)
       .sort()
-      .map((key) => JSON.stringify(key) + ":" + stableStringify(record[key]))
+      .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
       .join(",") +
     "}"
   );
@@ -42,14 +42,11 @@ function fallbackHex(input: string): string {
     }
     return (h >>> 0).toString(16).padStart(8, "0");
   };
-  return [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b]
-    .map((seed) => fnv(input, seed))
-    .join("");
+  return [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b].map((seed) => fnv(input, seed)).join("");
 }
 
 export const hasWebCrypto = (): boolean =>
-  typeof globalThis.crypto !== "undefined" &&
-  typeof globalThis.crypto.subtle !== "undefined";
+  typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.subtle !== "undefined";
 
 export async function sha256Hex(input: string): Promise<string> {
   if (!hasWebCrypto()) return fallbackHex(input);
@@ -85,7 +82,7 @@ const payloadOf = (input: AuditInput): string =>
   });
 
 async function digestWith(payload: string, prevDigest: string): Promise<string> {
-  return "sha256:" + (await sha256Hex(payload + prevDigest));
+  return `sha256:${await sha256Hex(payload + prevDigest)}`;
 }
 
 export async function buildChain(inputs: AuditInput[]): Promise<AuditRecord[]> {

@@ -41,12 +41,7 @@ const VERDICT_SURFACE: Record<string, string> = {
 
 function StatusChip({ status }: { status: EvidenceStatus }) {
   return (
-    <span
-      className={cn(
-        "font-mono text-[11px] uppercase tracking-[0.12em]",
-        STATUS_TONE[status],
-      )}
-    >
+    <span className={cn("font-mono text-[11px] uppercase tracking-[0.12em]", STATUS_TONE[status])}>
       {status.replace("_", " ")}
     </span>
   );
@@ -171,7 +166,7 @@ function DecisionIdBlock({ scenario }: { scenario: Scenario }) {
       decision: scenario.verdict,
     });
     sha256Hex(payload).then((hex) => {
-      if (alive) setDigest("sha256:" + hex);
+      if (alive) setDigest(`sha256:${hex}`);
     });
     return () => {
       alive = false;
@@ -272,11 +267,8 @@ export default function Demo() {
 
       {/* Scenario selector */}
       <Reveal delay={0.1}>
-        <div
-          role="group"
-          aria-label="Evaluation scenario"
-          className="mt-8 grid gap-3 sm:grid-cols-3"
-        >
+        <fieldset className="mt-8 grid gap-3 sm:grid-cols-3">
+          <legend className="sr-only">Evaluation scenario</legend>
           {SCENARIOS.map((item) => {
             const itemMeta = verdictMeta[item.verdict];
             const active = item.id === selectedId;
@@ -302,7 +294,7 @@ export default function Demo() {
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </Reveal>
 
       <p role="status" className="sr-only">
@@ -321,9 +313,7 @@ export default function Demo() {
             className="space-y-8"
           >
             {/* Verdict */}
-            <div
-              className={cn("rounded-xl border px-5 py-6", VERDICT_SURFACE[scenario.verdict])}
-            >
+            <div className={cn("rounded-xl border px-5 py-6", VERDICT_SURFACE[scenario.verdict])}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="font-heading text-3xl font-semibold tracking-tight">
                   {meta.label}
@@ -437,9 +427,7 @@ export default function Demo() {
               </div>
             </section>
 
-            {scenario.conformance ? (
-              <ConformancePanel conformance={scenario.conformance} />
-            ) : null}
+            {scenario.conformance ? <ConformancePanel conformance={scenario.conformance} /> : null}
 
             {/* Limitations */}
             <section aria-labelledby="limits-heading">

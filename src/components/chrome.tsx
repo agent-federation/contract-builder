@@ -31,9 +31,7 @@ export function Mark({ className }: { className?: string }) {
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
     "cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors duration-150",
-    isActive
-      ? "bg-surface-2/70 text-foreground"
-      : "text-muted-foreground hover:text-foreground",
+    isActive ? "bg-surface-2/70 text-foreground" : "text-muted-foreground hover:text-foreground",
   );
 
 export function Nav() {
@@ -105,8 +103,8 @@ export function Footer() {
               </span>
             </div>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              An MCP tool that evaluates a proposed delegation between agents and returns
-              accepted, rejected or needs_review with source-labelled evidence.
+              An MCP tool that evaluates a proposed delegation between agents and returns accepted,
+              rejected or needs_review with source-labelled evidence.
             </p>
             <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground/80">
               Never invokes the target · never issues authority
@@ -170,10 +168,10 @@ export function Footer() {
         </div>
 
         <p className="mt-12 border-t border-hairline/50 pt-6 text-[12.5px] leading-relaxed text-muted-foreground/80">
-          This site is a static walkthrough. The verdicts, checks, sources, diagnostics and
-          policy shown were produced by <span className="font-mono">evaluateDelegation</span>;
-          the decision id and the audit chain are recomputed in your browser from the recorded
-          payload. Real Contract Builder and UIA processes run on the live gateway.
+          This site is a static walkthrough. The verdicts, checks, sources, diagnostics and policy
+          shown were produced by <span className="font-mono">evaluateDelegation</span>; the decision
+          id and the audit chain are recomputed in your browser from the recorded payload. Real
+          Contract Builder and UIA processes run on the live gateway.
         </p>
       </div>
     </footer>

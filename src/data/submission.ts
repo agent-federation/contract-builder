@@ -44,7 +44,8 @@ export const COMPARISON: ComparisonRow[] = [
       "An LLM can restate a claim; it cannot establish a fact. It would replace three auditable evidence domains with one opaque number — precisely the thing this project exists to avoid. A model can't run the contract check, and a number can't be audited.",
   },
   {
-    approach: "LLM routers / proxies / agent frameworks (LiteLLM-style routing, orchestration middleware)",
+    approach:
+      "LLM routers / proxies / agent frameworks (LiteLLM-style routing, orchestration middleware)",
     decides: "Route and log. Decide where a call goes and record that it happened.",
     whyNot:
       "Routing is not evaluation. A proxy records that the delegation was attempted; it does not tell you whether it was sound before it happened. Our core path makes no network calls — there is nothing to route.",

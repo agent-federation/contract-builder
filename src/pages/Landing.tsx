@@ -154,9 +154,9 @@ export default function Landing() {
                 Trust-aware Agent Gateway is an MCP tool that evaluates a proposed delegation and
                 returns <span className="text-foreground">accepted</span>,{" "}
                 <span className="text-foreground">rejected</span> or{" "}
-                <span className="text-foreground">needs_review</span> with source-labelled
-                evidence — never a black-box trust score. It never invokes the target agent and
-                never issues authority.
+                <span className="text-foreground">needs_review</span> with source-labelled evidence
+                — never a black-box trust score. It never invokes the target agent and never issues
+                authority.
               </p>
             </Reveal>
 
@@ -199,9 +199,7 @@ export default function Landing() {
                   ["sha256", "audit chain"],
                 ].map(([value, label]) => (
                   <div key={label}>
-                    <dt className="font-heading text-xl font-semibold text-foreground">
-                      {value}
-                    </dt>
+                    <dt className="font-heading text-xl font-semibold text-foreground">{value}</dt>
                     <dd className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                       {label}
                     </dd>
@@ -302,17 +300,15 @@ export default function Landing() {
               </caption>
               <thead>
                 <tr className="border-b border-hairline/60">
-                  {["check", "source", "what it proves", "what it never proves"].map(
-                    (heading) => (
-                      <th
-                        key={heading}
-                        scope="col"
-                        className="px-4 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
-                      >
-                        {heading}
-                      </th>
-                    ),
-                  )}
+                  {["check", "source", "what it proves", "what it never proves"].map((heading) => (
+                    <th
+                      key={heading}
+                      scope="col"
+                      className="px-4 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
+                    >
+                      {heading}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -432,7 +428,9 @@ export default function Landing() {
                 {NOT_CLAIMING.map((item) => (
                   <li key={item} className="flex gap-2">
                     <Ban className="mt-0.5 size-3.5 shrink-0 text-review" aria-hidden="true" />
-                    <span className="text-[13px] leading-relaxed text-muted-foreground">{item}</span>
+                    <span className="text-[13px] leading-relaxed text-muted-foreground">
+                      {item}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -461,7 +459,9 @@ export default function Landing() {
                 <div
                   className={cn(
                     "flex h-full flex-col rounded-xl border p-5",
-                    risk.open ? "border-review/50 bg-review/10" : "border-hairline/60 bg-surface/60",
+                    risk.open
+                      ? "border-review/50 bg-review/10"
+                      : "border-hairline/60 bg-surface/60",
                   )}
                 >
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -493,9 +493,7 @@ export default function Landing() {
                   >
                     {risk.title}
                   </h3>
-                  <p className="mt-2 text-[13px] leading-relaxed text-foreground/85">
-                    {risk.body}
-                  </p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-foreground/85">{risk.body}</p>
                 </div>
               </Reveal>
             </li>
@@ -553,8 +551,8 @@ export default function Landing() {
               <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
                 Tool surface: <span className="font-mono">evaluate_delegation</span> plus the
                 read-only <span className="font-mono">discover_agents</span>. A stdio server needs
-                its pinned sibling checkouts, so the published container image is the
-                one-command path.
+                its pinned sibling checkouts, so the published container image is the one-command
+                path.
               </p>
             </div>
           </Reveal>
@@ -566,8 +564,8 @@ export default function Landing() {
               </p>
               <CodeBlock code={CURL} label="shell" />
               <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
-                Unknown fields are rejected, the body is capped, the evaluation is time-boxed, and
-                a crash is a 503 — never an accept.
+                Unknown fields are rejected, the body is capped, the evaluation is time-boxed, and a
+                crash is a 503 — never an accept.
               </p>
             </div>
           </Reveal>

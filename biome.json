@@ -1,34 +1,14 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
     "includes": [
-      "**",
+      "src/**",
+      "vite.config.ts",
+      "vite-env.d.ts",
+      "!src/index.css",
       "!**/node_modules",
-      "!**/.git",
-      "!**/.pi",
-      "!**/.entire",
-      "!**/.agents",
-      "!spec/output",
-      "!contracts/core000/output",
-      "!pap/fixtures",
-      "!fixtures",
-      "!tests/golden",
-      "!coverage",
-      "!**/*.lock",
-      "!**/bun.lock",
-      "!**/bun.lockb",
-      "!**/package-lock.json",
-      "!**/pnpm-lock.yaml",
-      "!**/yarn.lock",
-      "!**/*.md",
-      "!**/*.j2",
-      "!**/*.yml",
-      "!**/*.yaml",
-      "!src",
-      "!public",
-      "!index.html",
-      "!vite.config.ts",
-      "!vite-env.d.ts"
+      "!**/dist",
+      "!**/package-lock.json"
     ]
   },
   "formatter": {
@@ -53,32 +33,6 @@
       }
     }
   },
-  "overrides": [
-    {
-      "includes": [
-        "profiles/**",
-        "spec/**/*.json",
-        "contracts/**/*.json",
-        "pipeline/policy/**",
-        "pipeline/schemas/**",
-        "pap/schemas/**"
-      ],
-      "formatter": {
-        "enabled": false
-      }
-    },
-    {
-      "includes": ["**/tests/**", "**/*.test.ts"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noExplicitAny": "off",
-            "noTemplateCurlyInString": "off"
-          }
-        }
-      }
-    }
-  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "double",

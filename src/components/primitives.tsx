@@ -23,12 +23,8 @@ export function Reveal({
   return (
     <motion.div
       className={className}
-      initial={
-        reduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(14px)" }
-      }
-      whileInView={
-        reduce ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }
-      }
+      initial={reduce ? { opacity: 0 } : { opacity: 0, transform: "translateY(14px)" }}
+      whileInView={reduce ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
       viewport={{ once: true, margin: "-70px" }}
       transition={{ duration: reduce ? 0.2 : 0.45, ease: EASE_OUT, delay }}
     >
@@ -39,9 +35,7 @@ export function Reveal({
 
 export function Eyebrow({ children }: { children: ReactNode }) {
   return (
-    <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
-      {children}
-    </span>
+    <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">{children}</span>
   );
 }
 
@@ -83,13 +77,7 @@ export function Section({
   );
 }
 
-export function Panel({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cn(
@@ -132,7 +120,9 @@ export function CodeBlock({
   };
 
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-hairline/70 bg-surface", className)}>
+    <div
+      className={cn("overflow-hidden rounded-xl border border-hairline/70 bg-surface", className)}
+    >
       <div className="flex items-center justify-between gap-3 border-b border-hairline/60 px-4 py-2">
         <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
           {label ?? "shell"}

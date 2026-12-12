@@ -3,13 +3,7 @@ import type { AuditInput } from "../lib/ledger";
 export type Verdict = "accepted" | "rejected" | "needs_review";
 
 export type EvidenceStatus =
-  | "ok"
-  | "failed"
-  | "insufficient"
-  | "unavailable"
-  | "error"
-  | "not_requested"
-  | "unknown";
+  "ok" | "failed" | "insufficient" | "unavailable" | "error" | "not_requested" | "unknown";
 
 export interface EvidenceCheck {
   id: string;
@@ -91,8 +85,7 @@ const OK_IDENTITY: EvidenceCheck = {
   domain: "identity",
   status: "ok",
   source: "uia-refimpl",
-  summary:
-    "The presented identity version matches the local target binding exactly.",
+  summary: "The presented identity version matches the local target binding exactly.",
   evidenceRefs: ["target:demo.analysis-agent → idv:demo.analysis-agent@1"],
   diagnostics: [],
 };
@@ -104,11 +97,7 @@ const OK_PROVENANCE: EvidenceCheck = {
   source: "uia-refimpl",
   summary:
     "The required lineage proof holds under the frozen policy. A registered, non-self assessor vouched for the trust-relevant claim.",
-  evidenceRefs: [
-    "claim:target_binding",
-    "claim:lineage_continuity",
-    "assess:demo.assessor:1",
-  ],
+  evidenceRefs: ["claim:target_binding", "claim:lineage_continuity", "assess:demo.assessor:1"],
   diagnostics: [],
 };
 
@@ -129,8 +118,7 @@ export const SCENARIOS: Scenario[] = [
     id: "accepted",
     label: "Accepted",
     verdict: "accepted",
-    blurb:
-      "Valid contract input, a matching identity binding, and a trusted assessment proof.",
+    blurb: "Valid contract input, a matching identity binding, and a trusted assessment proof.",
     request: {
       taskRef: "task:demo.analysis",
       targetRef: "target:demo.analysis-agent",
@@ -262,8 +250,7 @@ export const SCENARIOS: Scenario[] = [
       OK_CONTRACT,
       {
         ...OK_IDENTITY,
-        summary:
-          "The presented identity version matches the local target binding exactly.",
+        summary: "The presented identity version matches the local target binding exactly.",
         evidenceRefs: ["target:demo.analysis-agent-partial → idv:demo.analysis-agent@1"],
       },
       {
@@ -340,7 +327,7 @@ export const verdictMeta: Record<
 };
 
 export const evidenceDomains = [
-    {
+  {
     domain: "checks.contract",
     source: "contract-builder-cli",
     proves:
@@ -350,22 +337,19 @@ export const evidenceDomains = [
   {
     domain: "checks.identity",
     source: "uia-refimpl",
-    proves:
-      "The presented identity version matches the local target binding.",
+    proves: "The presented identity version matches the local target binding.",
     neverProves: "Honesty, or that an agent behaves as it declares.",
   },
   {
     domain: "checks.provenance",
     source: "uia-refimpl",
-    proves:
-      "The required lineage proof holds under the frozen policy.",
+    proves: "The required lineage proof holds under the frozen policy.",
     neverProves: "Semantic truth, or authorization.",
   },
   {
     domain: "checks.discovery_observation",
     source: "wellknown-fixture",
-    proves:
-      "Operational context about discovery and record control.",
+    proves: "Operational context about discovery and record control.",
     neverProves: "Identity, safety or authorization — it is supplementary only.",
   },
 ];
