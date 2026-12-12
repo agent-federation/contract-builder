@@ -1,45 +1,31 @@
 {
-  "name": "core001-spec-builder",
-  "version": "0.1.0",
+  "name": "my-app",
   "private": true,
-  "license": "Apache-2.0",
+  "version": "0.0.0",
   "type": "module",
-  "packageManager": "bun@1.4.2",
-  "engines": {
-    "bun": ">=1.4.0"
-  },
-  "description": "Prototype builder for a machine-readable normative specification (CORE-001 slice §10.1-10.2) plus the independent PAP v0.1 verifier",
-  "bin": {
-    "pap": "pap/bin/pap"
-  },
   "scripts": {
-    "check:all": "bun test tests/core000.test.ts -t \"S2.2 artifact verification\"",
-    "release:check": "bun pipeline/release.ts",
-    "pap": "bun pap/src/cli.ts",
-    "pap:test": "bun test pap/tests",
-    "pack:core000": "bun pipeline/pack.ts",
-    "gate:core000": "bun pipeline/gate.ts",
-    "pipeline:independent": "bun pipeline/independent.ts",
-    "pipeline:evidence": "bun pipeline/evidence.ts",
-    "pipeline:test": "bun test pipeline/tests",
-    "test": "bun test",
-    "coverage": "bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage",
-    "coverage:check": "bun scripts/check-coverage.ts",
-    "docs:links": "bun scripts/check-docs-links.ts",
-    "typecheck": "tsc --noEmit",
-    "lint": "biome check .",
-    "format": "biome format --write .",
-    "format:check": "biome format ."
+    "dev": "vite optimize && vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "ajv": "^8.17.1",
-    "nunjucks": "^3.2.4",
-    "yaml": "^2.5.1"
+    "@tailwindcss/vite": "^4.1.18",
+    "lucide-react": "^1.91.0",
+    "motion": "^15.0.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-icons": "^5.7.0",
+    "react-router": "^7.18.7",
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
-    "@types/node": "^22.7.5",
-    "@types/nunjucks": "^3.2.6",
-    "typescript": "^5.6.3"
+    "@types/node": "^24.10.1",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.1.1",
+    "globals": "^16.5.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.4",
+    "vite-plugin-svgr": "^4.5.0"
   }
 }

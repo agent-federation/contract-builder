@@ -1,0 +1,134 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap");
+@import "tailwindcss";
+
+/* Design system: design-system/MASTER.md (docs volume).
+   Deviations are recorded there — notably the brand accent is cyan, not green,
+   because green is reserved for the single semantic verdict "accepted". */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* surfaces — elevation on dark comes from light, not shadow */
+  --color-background: oklch(0.2077 0.0398 265.75);
+  --color-surface: oklch(0.245 0.0365 265.5);
+  --color-surface-2: oklch(0.288 0.0345 265);
+  --color-muted: oklch(0.288 0.0345 265);
+  --color-hairline: oklch(0.375 0.03 258);
+
+  --color-foreground: oklch(0.9842 0.0034 247.86);
+  --color-muted-foreground: oklch(0.742 0.024 258.5);
+  --color-border: oklch(0.4455 0.0374 257.28);
+
+  --color-primary: oklch(0.2795 0.0368 260.03);
+  --color-on-primary: oklch(1 0 0);
+  --color-accent: oklch(0.76 0.125 218);
+  --color-accent-foreground: oklch(0.2077 0.0398 265.75);
+  --color-ring: oklch(0.76 0.125 218);
+
+  /* the only three colours allowed to carry verdict meaning */
+  --color-accepted: oklch(0.745 0.17 150);
+  --color-rejected: oklch(0.66 0.205 25);
+  --color-review: oklch(0.805 0.15 78);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-accent) 35%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-background);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-surface-2);
+    border-radius: 999px;
+    border: 2px solid var(--color-background);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border);
+  }
+}
+
+@layer components {
+  /* faint technical dot grid — designed texture, never noise */
+  .surface-grid {
+    background-image: radial-gradient(
+      circle,
+      color-mix(in oklch, var(--color-foreground) 7%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 24px 24px;
+  }
+
+  /* layered depth over the base colour instead of a flat fill */
+  .hero-glow {
+    background-image: radial-gradient(
+        60% 55% at 50% 0%,
+        color-mix(in oklch, var(--color-accent) 13%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        50% 45% at 88% 18%,
+        color-mix(in oklch, var(--color-accepted) 9%, transparent),
+        transparent 70%
+      );
+  }
+
+  .lift {
+    transition:
+      transform 200ms cubic-bezier(0, 0, 0.2, 1),
+      border-color 200ms ease-out,
+      background-color 200ms ease-out;
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-accent);
+  }
+
+  .btn {
+    transition:
+      transform 150ms cubic-bezier(0, 0, 0.2, 1),
+      background-color 150ms ease-out,
+      border-color 150ms ease-out,
+      color 150ms ease-out;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Reduce, don't remove: Motion gates movement via useReducedMotion, and only
+   the decorative hover lift is neutralised here. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .lift:hover {
+    transform: none;
+  }
+}

@@ -1,12 +1,24 @@
-node_modules/
-coverage/
-.agents/
+# Logs
+logs
 *.log
-.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Bun's test runner collects `*.test.ts` anywhere below the working directory.
-# A consumer that checks this repository out as a pinned dependency therefore
-# also sees the spec suites of this repository's own dependencies (js-yaml
-# behind @actions/core) and fails on packages it never installed. Nothing
-# under tests/, pap/ or pipeline/ is affected.
-**/node_modules/**/*.test.ts
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
