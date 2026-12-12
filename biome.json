@@ -23,7 +23,12 @@
       "!**/*.md",
       "!**/*.j2",
       "!**/*.yml",
-      "!**/*.yaml"
+      "!**/*.yaml",
+      "!src",
+      "!public",
+      "!index.html",
+      "!vite.config.ts",
+      "!vite-env.d.ts"
     ]
   },
   "formatter": {
