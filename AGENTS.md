@@ -26,10 +26,10 @@ Package v0.1 verifier; it never imports `spec/` or `profiles/`.
 This checkout is also a **dependency**: a consumer checks it out at a revision
 pinned in its own repository (the gateway pins it in `docs/pins.json` and places
 it below its working directory) and runs only the surface it invokes. The gates
-in this file (`check`, `pipeline*`, CodeQL) run **here**, on this repository; a
-consumer never inherits them. For the gateway the invoked surface is this
-checkout's `spec/build.ts`, invoked from the gateway's own repository root, plus
-the `yaml`, `ajv` and `nunjucks` modules resolved from this checkout.
+documented in this file (`check`, `pipeline*`, CodeQL) run **here**, on this
+repository; a consumer never inherits them. For the gateway the invoked surface
+is this checkout's `spec/build.ts`, invoked from the gateway's own repository
+root, plus the `yaml`, `ajv` and `nunjucks` modules resolved from this checkout.
 
 The pinned checkout therefore has to stay a well-behaved dependency (#356, #357):
 
