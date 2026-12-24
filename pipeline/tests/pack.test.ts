@@ -25,7 +25,7 @@ import { resolveVerifierRelease } from "../verifier-release.js";
 const Ajv2020 = Ajv2020Module as unknown as new (options: Record<string, unknown>) => any;
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const FIXED_NOW = "2026-11-06T00:00:00Z";
+const FIXED_NOW = (await readFile(new URL("../pinned-now.txt", import.meta.url), "utf8")).trim();
 
 interface SpawnResult {
   status: number | null;
