@@ -25,7 +25,30 @@ const Ajv2020 = Ajv2020Module as unknown as new (options: Record<string, unknown
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const POLICY = path.join(root, "pipeline", "policy", "core000-trust-policy.json");
-const FIXED_NOW = "2026-11-06T00:00:00Z";
+/** The pipeline evals at the single pinned evaluation time, never the wall clock. */
+const FIXED_NOW = (await readFile(new URL("../pinned-now.txt", import.meta.url), "utf8")).trim();
+
+/** An instant shifted by `deltaMs`, as a second-precision PAP UTC `Z` timestamp. */
+function shiftInstant(instant: string, deltaMs: number): string {
+  return new Date(Date.parse(instant) + deltaMs).toISOString().replace(/\.\d+Z$/, "Z");
+}
+
+/** The same instant written with a numeric UTC offset (minutes east of UTC). */
+function offsetInstant(instant: string, deltaMs: number, offsetMinutes: number): string {
+  const local = new Date(Date.parse(instant) + deltaMs + offsetMinutes * 60_000)
+    .toISOString()
+    .slice(0, 19);
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absolute = Math.abs(offsetMinutes);
+  const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
+  const minutes = String(absolute % 60).padStart(2, "0");
+  return `${local}${sign}${hours}:${minutes}`;
+}
+
+/** One nanosecond after a UTC instant, replacing any existing fractional seconds. */
+function plusOneNanosecond(instant: string): string {
+  return instant.replace(/(?:\.\d+)?Z$/, ".000000001Z");
+}
 
 interface SpawnResult {
   readonly status: number | null;
@@ -223,6 +246,11 @@ test("CORE-000 policy is a complete, schema-valid Appendix B instance", async ()
   assert.ok(
     Date.parse(policy.expiresAt) - Date.parse(policy.issuedAt) >= 365 * 24 * 60 * 60 * 1000,
     "the policy validity window is long enough for a pinned CI time",
+  );
+  assert.ok(
+    Date.parse(policy.issuedAt) <= Date.parse(FIXED_NOW) &&
+      Date.parse(FIXED_NOW) <= Date.parse(policy.expiresAt),
+    "the pinned --now is inside the trust policy validity window",
   );
 });
 
@@ -644,18 +672,21 @@ test("gate rejects limit-stopped scope even when other fields claim PASS", async
 
 test("gate copies evaluatedAt from the report and never reads the clock", async () => {
   const report = cloneReport();
-  const copied = "2027-06-01T00:00:00Z";
+  const copied = shiftInstant(baselinePolicy.issuedAt, 24 * 60 * 60 * 1000);
   report.evaluatedAt = copied;
   const decision = await expectAccepted("evaluated-at", report);
   assert.equal(decision.evaluatedAt, copied);
 });
 
 test("gate re-derives the policy validity window from the report timestamp", async () => {
+  const issuedAt = baselinePolicy.issuedAt as string;
+  const expiresAt = baselinePolicy.expiresAt as string;
+
   await expectRejected(
     "window-before-issued",
     (() => {
       const report = cloneReport();
-      report.evaluatedAt = "2026-10-31T23:59:59Z";
+      report.evaluatedAt = shiftInstant(issuedAt, -1000);
       return report;
     })(),
     /before the trust policy issuedAt/,
@@ -665,19 +696,19 @@ test("gate re-derives the policy validity window from the report timestamp", asy
     "window-after-expiry",
     (() => {
       const report = cloneReport();
-      report.evaluatedAt = "2027-11-01T00:00:01Z";
+      report.evaluatedAt = shiftInstant(expiresAt, 1000);
       return report;
     })(),
     /after the trust policy expiresAt/,
   );
 
   for (const [name, evaluatedAt] of [
-    ["window-issued-boundary", "2026-11-01T00:00:00Z"],
-    ["window-issued-plus-1ns", "2026-11-01T00:00:00.000000001Z"],
-    ["window-expiry-boundary", "2027-11-01T00:00:00Z"],
-    ["window-inside", "2027-06-01T00:00:00Z"],
-    ["window-offset-issued-boundary", "2026-11-01T01:00:00+01:00"],
-    ["window-offset-discriminating-issued", "2026-10-31T23:00:00-02:00"],
+    ["window-issued-boundary", issuedAt],
+    ["window-issued-plus-1ns", plusOneNanosecond(issuedAt)],
+    ["window-expiry-boundary", expiresAt],
+    ["window-inside", shiftInstant(issuedAt, 24 * 60 * 60 * 1000)],
+    ["window-offset-issued-boundary", offsetInstant(issuedAt, 0, 60)],
+    ["window-offset-discriminating-issued", offsetInstant(issuedAt, 60 * 60 * 1000, -120)],
   ] as const) {
     const report = cloneReport();
     report.evaluatedAt = evaluatedAt;
@@ -689,7 +720,7 @@ test("gate re-derives the policy validity window from the report timestamp", asy
     "window-expiry-plus-1ns",
     (() => {
       const report = cloneReport();
-      report.evaluatedAt = "2027-11-01T00:00:00.000000001Z";
+      report.evaluatedAt = plusOneNanosecond(expiresAt);
       return report;
     })(),
     /after the trust policy expiresAt/,
@@ -698,8 +729,8 @@ test("gate re-derives the policy validity window from the report timestamp", asy
 
 test("gate keeps the PAP timestamp grammar strictly uppercase", async () => {
   for (const [name, evaluatedAt] of [
-    ["lowercase-t", "2026-11-01t00:00:00Z"],
-    ["lowercase-z", "2026-11-01T00:00:00z"],
+    ["lowercase-t", (baselinePolicy.issuedAt as string).replace("T", "t")],
+    ["lowercase-z", (baselinePolicy.issuedAt as string).replace("Z", "z")],
   ] as const) {
     await expectRejected(
       name,
@@ -715,8 +746,8 @@ test("gate keeps the PAP timestamp grammar strictly uppercase", async () => {
 
 test("gate rejects a policy whose issuedAt is after its expiresAt", async () => {
   const policy = structuredClone(baselinePolicy);
-  policy.issuedAt = "2027-01-01T00:00:00Z";
-  policy.expiresAt = "2026-01-01T00:00:00Z";
+  policy.issuedAt = shiftInstant(baselinePolicy.expiresAt, 1000);
+  policy.expiresAt = baselinePolicy.expiresAt;
   const report = cloneReport();
   report.policy.digest = domainHash("pap.trust-policy.v1", canonicalJsonBytes(policy));
 
