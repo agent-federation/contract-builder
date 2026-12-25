@@ -8,15 +8,10 @@
   "engines": {
     "bun": ">=1.4.0"
   },
-  "description": "Prototype builder for a machine-readable normative specification (CORE-001 slice §10.1-10.2) plus the independent PAP v0.1 verifier",
-  "bin": {
-    "pap": "pap/bin/pap"
-  },
+  "description": "Prototype builder for a machine-readable normative specification (CORE-001 slice §10.1-10.2)",
   "scripts": {
     "check:all": "bun test tests/core000.test.ts -t \"S2.2 artifact verification\"",
     "release:check": "bun pipeline/release.ts",
-    "pap": "bun pap/src/cli.ts",
-    "pap:test": "bun test pap/tests",
     "pack:core000": "bun pipeline/pack.ts",
     "gate:core000": "bun pipeline/gate.ts",
     "pipeline:independent": "bun pipeline/independent.ts",

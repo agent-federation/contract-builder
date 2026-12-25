@@ -56,7 +56,7 @@ This record authorizes exactly these documentation updates; it authorizes no oth
 | A2 | same file, §2.4 baseline-versus-current-status note | Replace "Gate 3 remains OPEN" with the dated closure reference. |
 | A3 | same file, Appendix H.2 row 11 | Replace the "Gate 3 remains OPEN" tail with the dated closure reference. |
 | A4 | [`docs/maintainer-decision.md`](../maintainer-decision.md) | Dated addendum recording the closure, evidence, scope and caveats. The 2026-11-02 decision text is preserved as written. |
-| A5 | [`pap/README.md`](../../pap/README.md) | Replace "does not establish Gate 3" with the dated Phase 2a closure statement and a link to this record. |
+| A5 | [`pap/README.md`](https://github.com/agent-federation/pap-verifier#readme) | Replace "does not establish Gate 3" with the dated Phase 2a closure statement and a link to this record. |
 | A6 | [`docs/architecture/pap-v0.1-implementation-report.md`](../architecture/pap-v0.1-implementation-report.md) | Dated status note at the top; the 2026-11-02 report findings and limitations remain as written. |
 | A7 | [`docs/architecture/core-000-baseline-refresh.md`](../architecture/core-000-baseline-refresh.md) | Dated status note; the refreshed baseline facts remain as written. |
 | A8 | [`docs/architecture/core-000-execution-plan.md`](../architecture/core-000-execution-plan.md) | Correct the PAP status row to "Gate 3 passed for Phase 2a (2026-11-04)". |

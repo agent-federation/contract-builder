@@ -103,7 +103,7 @@ open, and row X6 records the deferred standalone release. The existing C6 eviden
 only — the independent implementations report `UNSUPPORTED` for the three checks — so it does not
 satisfy the first trigger and does not change H2 (`NOT_TESTED`) or H3
 (`EXECUTED / UNSUPPORTED`); no row moves to `independently_verified`. See
-[pap/README.md](../../pap/README.md) for the boundary guarantees and residual risks.
+[pap/README.md](https://github.com/agent-federation/pap-verifier#readme) for the boundary guarantees and residual risks.
 
 **Snapshot update for the PAP verifier split (ODR-PAP-010, #346).**
 [ODR-PAP-010](../decisions/ODR-PAP-010-t3-split-and-release-authorization.md) is APPROVED

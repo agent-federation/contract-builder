@@ -28,7 +28,7 @@ bun run check:all
 
 ## Pre-review record
 
-<!-- Required for code PRs: changes under pap/, spec/lib/, profiles/ or contracts/.
+<!-- Required for code PRs: changes under spec/lib/, profiles/ or contracts/.
      Documentation/config-only PRs: write "docs-only, skipped: <reason>". -->
 
 - **Reviewer model and route:**

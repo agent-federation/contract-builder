@@ -19,7 +19,6 @@
     "spec/**/*.ts",
     "profiles/**/*.ts",
     "tests/**/*.ts",
-    "pap/**/*.ts",
     "pipeline/**/*.ts"
   ]
 }

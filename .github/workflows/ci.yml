@@ -77,8 +77,8 @@ jobs:
         run: bun run docs:links
 
       # Writes the lcov report the coverage policy reads next. The policy applies
-      # only to areas measured in-process; pap/ is excluded because its tests spawn
-      # the CLI, so a global percentage would be misleading.
+      # only to areas measured in-process; the verifier (former pap/, now its own
+      # repository) is measured there, and a global percentage would be misleading.
       - name: Tests
         run: bun run coverage
 

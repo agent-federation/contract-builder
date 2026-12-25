@@ -44,7 +44,9 @@ Requires [Bun](https://bun.sh/) 1.4+.
 
 ```bash
 bun install --frozen-lockfile
-bun run pap -- verify pap/fixtures/pap-v0.1/base
+# The verifier is the pinned release of agent-federation/pap-verifier; give it
+# a PAP package directory (for example produced by `bun run pack:core000 --out <DIR>`).
+bun pipeline/run-verifier.ts verify <PACKAGE>
 ```
 
 ```text
@@ -72,7 +74,7 @@ PRODUCER CLAIMS (UNTRUSTED — NOT VERIFICATION RESULTS)
 Now break one byte of a declared artifact and verify the same way:
 
 ```bash
-bun run pap -- verify pap/fixtures/pap-v0.1/F02-artifact-byte; echo "exit=$?"
+bun pipeline/run-verifier.ts verify <TAMPERED-PACKAGE>; echo "exit=$?"
 ```
 
 ```text
@@ -123,8 +125,7 @@ rebuilding an unchanged project leaves the output byte-identical.
 | `spec/` | the engine: builder CLI and the domain-neutral core (`lib/`) |
 | `profiles/` | `core000/` (self-contract profile) and `example/` (synthetic executable fixture profile) |
 | `contracts/core000/` | the CORE-000 self-contract: declared inputs, harness, generated artifact |
-| `pap/` | PAP v0.1 verifier: CLI, schemas, conformance corpus, fixtures |
-| `pipeline/` | producer side: deterministic CORE-000 PAP packer, trust-policy gate and independent-verification batch (C4/C6) |
+| `pipeline/` | producer side: deterministic CORE-000 PAP packer, trust-policy gate and independent-verification batch (C4/C6); the verifier itself lives at [`agent-federation/pap-verifier`](https://github.com/agent-federation/pap-verifier), consumed here as a pinned release |
 | `scripts/` | deterministic CI helpers: documentation link check and coverage floors |
 | `.github/` | CI and CodeQL workflows, issue/PR templates, CODEOWNERS, Renovate |
 | `docs/` | engine public contract, RFCs, decision records, implementation status |
@@ -243,8 +244,7 @@ declared locale renders in English.
 | `bun run coverage` / `bun run coverage:check` | test suite with an lcov report; enforce the in-process coverage floors |
 | `bun run gate:core000 --report <file> --policy <file> --out <file>` | acceptance gate over a PAP verification report |
 | `bun run pipeline:independent --out <dir>` | reference plus three independent Phase 2a verifiers on one package (C6) |
-| `bun run pap -- verify <PACKAGE>` | PAP v0.1 verifier: `verify`, `inspect`, `explain` |
-| `bun run pap:test` | PAP vectors, conformance corpus, hostile input, CLI |
+| `bun pipeline/run-verifier.ts verify <PACKAGE>` | the pinned released PAP v0.1 verifier: `verify`, `inspect`, `explain` |
 | `bun run pack:core000` | deterministic CORE-000 PAP packer (producer side) |
 
 CI (`.github/workflows/ci.yml`) runs, in order, `bun install --frozen-lockfile`, `bun audit`,
