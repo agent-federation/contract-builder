@@ -301,6 +301,8 @@ alongside it.
 follow Conventional Commits. The automated agent account may open pull requests but never merges;
 a human maintainer merges every change.
 
+To read, contribute, or join as a participant, follow the [join path](https://github.com/agent-federation/.github/blob/main/docs/federation/join.md).
+
 Русская версия README: [README.ru.md](README.ru.md).
 
 ## License
