@@ -317,6 +317,8 @@ CI (`.github/workflows/ci.yml`) выполняет по порядку `bun inst
 английском, по Conventional Commits. Аккаунт автоматического агента может открывать
 pull request'ы, но никогда не мержит; каждое изменение мержит человек-мейнтейнер.
 
+Чтобы читать, вносить вклад или присоединиться в качестве участника, следуйте [руководству по вступлению](https://github.com/agent-federation/.github/blob/main/docs/federation/join.md).
+
 Английская версия README: [README.md](README.md).
 
 ## Лицензия
