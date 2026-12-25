@@ -305,6 +305,10 @@ To read, contribute, or join as a participant, follow the [join path](https://gi
 
 Русская версия README: [README.ru.md](README.ru.md).
 
+## Sponsors
+
+Sponsored by [Sandcovery](https://www.sandcovery.com).
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
