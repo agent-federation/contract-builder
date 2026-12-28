@@ -27,9 +27,32 @@ export const RESEARCH_BRIEF_ARTIFACT_PATH = "artifacts/research-brief-001.json";
 export const RESEARCH_BRIEF_PACKAGE_ID = "urn:pap:contract-builder:research-brief-001";
 /** Keeping only digest-integrity required avoids claiming checks the packer cannot evaluate offline. */
 const DIGEST_INTEGRITY_CHECK = "pap.check.digest-integrity/1";
-const DATE_TIME_PATTERN =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+const RFC3339_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 const URI_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/;
+
+/** RFC 3339 date-time with real calendar and clock ranges (uppercase T/Z, per PAP). */
+function isRfc3339DateTime(value: string): boolean {
+  const match = RFC3339_DATE_TIME.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const zone = match[7] ?? "";
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day < 1 || daysInMonth === undefined || day > daysInMonth) return false;
+  if (zone === "Z") return true;
+  const offset = /^([+-])(\d{2}):(\d{2})$/.exec(zone);
+  if (offset === null) return false;
+  const offsetHour = Number(offset[2]);
+  const offsetMinute = Number(offset[3]);
+  return offsetHour <= 23 && offsetMinute <= 59;
+}
 
 interface AjvError {
   readonly instancePath?: string;
@@ -44,7 +67,7 @@ interface ValidateFunction {
 }
 
 interface AjvInstance {
-  addFormat(name: string, format: RegExp): AjvInstance;
+  addFormat(name: string, format: RegExp | ((value: string) => boolean)): AjvInstance;
   compile(schema: object): ValidateFunction;
 }
 
@@ -122,7 +145,7 @@ export async function loadResearchBriefSchema(): Promise<LoadedResearchBriefSche
     );
   }
   const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: true });
-  ajv.addFormat("date-time", DATE_TIME_PATTERN);
+  ajv.addFormat("date-time", isRfc3339DateTime);
   ajv.addFormat("uri", URI_PATTERN);
   const validateValue = ajv.compile(parsed);
   return {
@@ -197,12 +220,18 @@ export async function packResearchBrief(
     readonly contract_version: string;
     readonly target: { readonly name: string };
   };
+  const title = `RESEARCH-BRIEF-001 assurance package for ${brief.target.name}`;
+  if (Array.from(title).length > 512) {
+    throw new Error(
+      "target.name is too long for the PAP package title (maximum 512 characters including the prefix)",
+    );
+  }
   const producerVersion = await readPackageVersion();
   const manifest = {
     papVersion: "0.1",
     package: {
       id: RESEARCH_BRIEF_PACKAGE_ID,
-      title: `RESEARCH-BRIEF-001 assurance package for ${brief.target.name}`,
+      title,
       producer: { name: "contract-builder", version: producerVersion },
     },
     subject: {

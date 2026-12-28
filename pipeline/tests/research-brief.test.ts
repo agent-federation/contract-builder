@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { artifactDigest, canonicalJson } from "../mapping.js";
 import {
   loadResearchBriefSchema,
+  packResearchBrief,
   readResearchBriefRegistration,
   REPO_ROOT,
   RESEARCH_BRIEF_ARTIFACT_PATH,
@@ -96,6 +97,20 @@ test("RESEARCH-BRIEF-001 schema is registered and its fixtures fail for exactly 
     conditionalErrors.some((error) => error.startsWith("/provenance/blind_snapshot_sha256:")),
     `a blind run must require blind_snapshot_sha256: ${conditionalErrors.join("; ")}`,
   );
+
+  const badDate = structuredClone(valid);
+  badDate.created_at = "2026-13-45T99:99:99Z";
+  const badDateErrors = loaded.validate(badDate);
+  assert.equal(badDateErrors.length, 1);
+  assert.ok((badDateErrors[0] ?? "").startsWith("/created_at:"), badDateErrors[0]);
+  const badCalendar = structuredClone(valid);
+  badCalendar.created_at = "2026-02-30T00:00:00Z";
+  const badCalendarErrors = loaded.validate(badCalendar);
+  assert.equal(badCalendarErrors.length, 1);
+  assert.ok((badCalendarErrors[0] ?? "").startsWith("/created_at:"), badCalendarErrors[0]);
+  const goodDate = structuredClone(valid);
+  goodDate.created_at = "2026-12-28T01:02:03.123+02:00";
+  assert.deepEqual(loaded.validate(goodDate), []);
 });
 
 test("pack:research001 emits a deterministic PAP bundle that verifies offline", async () => {
@@ -103,11 +118,12 @@ test("pack:research001 emits a deterministic PAP bundle that verifies offline", 
   const first = path.join(tempRoot, "first");
   const second = path.join(tempRoot, "second");
   try {
-    for (const outDir of [first, second]) {
-      const packed = run(["run", "pack:research001", "--brief", VALID_BRIEF, "--out", outDir]);
-      assert.equal(packed.status, 0, packed.stderr);
-      assert.match(packed.stdout, /Packed RESEARCH-BRIEF-001 PAP package/);
-    }
+    const packed = await packResearchBrief({ briefPath: VALID_BRIEF, outDir: first });
+    assert.equal(packed.outDir, first);
+    assert.equal(packed.files.length, 2);
+    const cliPacked = run(["run", "pack:research001", "--brief", VALID_BRIEF, "--out", second]);
+    assert.equal(cliPacked.status, 0, cliPacked.stderr);
+    assert.match(cliPacked.stdout, /Packed RESEARCH-BRIEF-001 PAP package/);
 
     assert.deepEqual(await listFiles(first), [
       "artifacts/research-brief-001.json",
@@ -172,6 +188,23 @@ test("pack:research001 emits a deterministic PAP bundle that verifies offline", 
     const textVerify = run(["pap/src/cli.ts", "verify", first]);
     assert.equal(textVerify.status, 0, textVerify.stderr);
     assert.match(textVerify.stdout, /VERDICT: PASS/);
+
+    const artifactPath = path.join(first, RESEARCH_BRIEF_ARTIFACT_PATH);
+    const artifactBytes = await readFile(artifactPath);
+    await writeFile(artifactPath, Buffer.concat([artifactBytes, Buffer.from("\n")]));
+    const tampered = run([
+      "pap/src/cli.ts",
+      "verify",
+      first,
+      "--format",
+      "json",
+      "--now",
+      FIXED_NOW,
+    ]);
+    assert.equal(tampered.status, 1, tampered.stderr);
+    const tamperedReport = JSON.parse(tampered.stdout) as Record<string, any>;
+    assert.equal(tamperedReport.verdict, "FAIL");
+    assert.equal(tamperedReport.dimensions.integrity.artifacts, "FAIL");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
@@ -182,19 +215,17 @@ test("pack:research001 refuses invalid briefs before writing any bundle", async 
   try {
     for (const { file, expectedPath } of INVALID_FIXTURES) {
       const outDir = path.join(tempRoot, file);
-      const packed = run([
-        "run",
-        "pack:research001",
-        "--brief",
-        path.join(FIXTURE_DIR, file),
-        "--out",
-        outDir,
-      ]);
-      assert.notEqual(packed.status, 0, `${file} must be refused`);
-      assert.match(packed.stderr, /invalid RESEARCH-BRIEF-001/);
-      assert.ok(
-        packed.stderr.includes(expectedPath),
-        `${file} error must include ${expectedPath}: ${packed.stderr}`,
+      await assert.rejects(
+        packResearchBrief({ briefPath: path.join(FIXTURE_DIR, file), outDir }),
+        (error: unknown) => {
+          if (!(error instanceof Error)) return false;
+          assert.match(error.message, /invalid RESEARCH-BRIEF-001/);
+          assert.ok(
+            error.message.includes(expectedPath),
+            `${file} error must include ${expectedPath}: ${error.message}`,
+          );
+          return true;
+        },
       );
       await assert.rejects(access(outDir), `${file} must not create an output directory`);
     }
@@ -208,6 +239,17 @@ test("pack:research001 refuses invalid briefs before writing any bundle", async 
     assert.notEqual(refused.status, 0);
     assert.ok(refused.stderr.includes("/target/commit_sha"), refused.stderr);
     await assert.rejects(access(mutatedOut), "a mutated brief must not write any bundle");
+
+    const longName = await readJson(VALID_BRIEF);
+    longName.target.name = "x".repeat(600);
+    const longNamePath = path.join(tempRoot, "long-name.json");
+    await writeFile(longNamePath, `${JSON.stringify(longName, null, 2)}\n`);
+    const longNameOut = path.join(tempRoot, "long-name-bundle");
+    await assert.rejects(
+      packResearchBrief({ briefPath: longNamePath, outDir: longNameOut }),
+      /target\.name is too long for the PAP package title/,
+    );
+    await assert.rejects(access(longNameOut));
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
@@ -217,31 +259,23 @@ test("pack:research001 never overwrites an existing bundle without --force", asy
   const tempRoot = await mkdtemp(path.join(tmpdir(), "research-brief-force-"));
   const outDir = path.join(tempRoot, "bundle");
   try {
-    const first = run(["run", "pack:research001", "--brief", VALID_BRIEF, "--out", outDir]);
-    assert.equal(first.status, 0, first.stderr);
+    await packResearchBrief({ briefPath: VALID_BRIEF, outDir });
     const before = await listFiles(outDir);
     const manifestBefore = await readFile(path.join(outDir, "assurance-package.json"));
 
-    const refused = run(["run", "pack:research001", "--brief", VALID_BRIEF, "--out", outDir]);
-    assert.notEqual(refused.status, 0);
-    assert.match(refused.stderr, /not empty/);
-    assert.match(refused.stderr, /--force/);
+    await assert.rejects(
+      packResearchBrief({ briefPath: VALID_BRIEF, outDir }),
+      /not empty.*--force/,
+    );
     assert.deepEqual(await listFiles(outDir), before);
     assert.deepEqual(await readFile(path.join(outDir, "assurance-package.json")), manifestBefore);
 
     const foreignFile = path.join(outDir, "keep.txt");
     await writeFile(foreignFile, "do not delete\n");
-    const refusedForeign = run([
-      "run",
-      "pack:research001",
-      "--brief",
-      VALID_BRIEF,
-      "--out",
-      outDir,
-      "--force",
-    ]);
-    assert.notEqual(refusedForeign.status, 0);
-    assert.match(refusedForeign.stderr, /unexpected entries not owned by this packer/);
+    await assert.rejects(
+      packResearchBrief({ briefPath: VALID_BRIEF, outDir, force: true }),
+      /unexpected entries not owned by this packer/,
+    );
     assert.equal(await readFile(foreignFile, "utf8"), "do not delete\n");
     assert.deepEqual(await readFile(path.join(outDir, "assurance-package.json")), manifestBefore);
     await rm(foreignFile);
@@ -251,16 +285,7 @@ test("pack:research001 never overwrites an existing bundle without --force", asy
     const replacementPath = path.join(tempRoot, "replacement.json");
     const replacementText = `${JSON.stringify(replacement, null, 2)}\n`;
     await writeFile(replacementPath, replacementText);
-    const forced = run([
-      "run",
-      "pack:research001",
-      "--brief",
-      replacementPath,
-      "--out",
-      outDir,
-      "--force",
-    ]);
-    assert.equal(forced.status, 0, forced.stderr);
+    await packResearchBrief({ briefPath: replacementPath, outDir, force: true });
     assert.deepEqual(await listFiles(outDir), [
       "artifacts/research-brief-001.json",
       "assurance-package.json",
@@ -294,6 +319,20 @@ test("pack:research001 never overwrites an existing bundle without --force", asy
     assert.notEqual(refusedInside.status, 0);
     assert.match(refusedInside.stderr, /inside the repository/);
     await assert.rejects(access(insideRepo));
+
+    await assert.rejects(
+      packResearchBrief({ briefPath: VALID_BRIEF, outDir: path.parse(REPO_ROOT).root }),
+      /filesystem root/,
+    );
+
+    const linkTarget = path.join(tempRoot, "symlink-target");
+    const linkPath = path.join(tempRoot, "linked-bundle");
+    await symlink(linkTarget, linkPath);
+    await assert.rejects(
+      packResearchBrief({ briefPath: VALID_BRIEF, outDir: linkPath }),
+      /symlink output directory/,
+    );
+    await assert.rejects(access(linkTarget));
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
