@@ -1,0 +1,61 @@
+{
+  "contract_id": "RESEARCH-BRIEF-001",
+  "contract_version": "0.1.0",
+  "created_at": "2026-12-28T00:00:00Z",
+  "producer": {
+    "agent_id": "research-scout-01",
+    "runtime": "fer-poc",
+    "sandbox_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "target": {
+    "name": "example-agent-protocol",
+    "repo_url": "https://github.com/example/agent-protocol",
+    "commit_sha": "0123456",
+    "license": "Apache-2.0",
+    "domain": "provenance"
+  },
+  "provenance": {
+    "artifacts": [
+      {
+        "path": "spec/protocol.md",
+        "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "lines": "10-42"
+      }
+    ],
+    "blind_run_executed": false
+  },
+  "boundary_check": {
+    "identity_is_not_authority": {
+      "status": "compatible",
+      "evidence": "The protocol treats an actor identifier as a lookup key, not as an authorization grant."
+    },
+    "provenance_is_not_proof": {
+      "status": "compatible",
+      "evidence": "Digests are recorded for inspection but never promote a claim to verified truth."
+    },
+    "verification_is_not_authorization": {
+      "status": "requires_adapter",
+      "evidence": "A passing protocol check does not gate federation admission; an adapter must keep the owner decision explicit."
+    },
+    "local_policy_is_contextual": {
+      "status": "compatible",
+      "evidence": "Policy decisions are evaluated by the receiving node and are not exported as global truth."
+    }
+  },
+  "interop_mapping": {
+    "against_contracts": ["CORE-000"],
+    "mappings": [
+      {
+        "external_concept": "signed attestation",
+        "federation_concept": "provenance binding",
+        "alignment": "partial",
+        "notes": "Both bind statements to bytes, but a signature does not make the bound claim true."
+      }
+    ]
+  },
+  "verdict": {
+    "decision": "BRIDGE",
+    "rationale": "The protocol is compatible with provenance and identity boundaries, but admission still needs an explicit adapter.",
+    "proposed_registry_status": "external-research"
+  }
+}

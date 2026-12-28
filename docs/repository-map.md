@@ -62,6 +62,12 @@ contracts/core000/              the engine's public contract, declared as a cont
   mutations.ts                  named mutations for negative tests
   output/CORE-000.draft.md      generated artifact (written through the harness only)
 
+contracts/research-brief-001/   RESEARCH-BRIEF-001 contract record
+  contract.json                 schema registration: contract id/version and schema $id/path
+  research-brief-001.schema.json  JSON Schema draft 2020-12 for a research brief
+  fixtures/                     valid brief and single-failure invalid briefs
+  README.md                     contract fields, placement, packer and offline verification
+
 pap/                            PAP v0.1 verifier (independent product boundary)
   README.md                     commands and conformance notes
   bin/pap                       executable entry point
@@ -86,7 +92,8 @@ pap/                            PAP v0.1 verifier (independent product boundary)
                                 temp-directory lifecycle
 
 pipeline/                       producer side of the CORE-000 chain
-  pack.ts                       deterministic PAP packer
+  pack.ts                       deterministic CORE-000 PAP packer
+  pack-research.ts              RESEARCH-BRIEF-001 schema validation and PAP packer
   mapping.ts                    CORE-000 to PAP package mapping
   claims.ts                     provenance and relation claims for CORE-000
   gate.ts                       acceptance gate over a verifier report and trust policy
@@ -96,7 +103,7 @@ pipeline/                       producer side of the CORE-000 chain
   release.ts                    release-tag and version-domain check
   policy/core000-trust-policy.json  CORE-000 trust policy
   pinned-now.txt                pinned evaluation time for reproducible reports
-  tests/                        packer, gate, independent, release and CI-helper tests
+  tests/                        packer, research-brief, gate, independent, release and CI-helper tests
 
 scripts/                        deterministic CI helpers
   check-docs-links.ts           local relative-link and anchor check

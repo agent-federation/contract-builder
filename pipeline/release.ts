@@ -6,7 +6,8 @@
  *
  * - engine: `package.json` `version`;
  * - profile: each `profiles/*\/profile.json` `version`;
- * - project: each `contracts/*\/contract-builder.json` `project.revision`.
+ * - project: each `contracts/*\/contract-builder.json` `project.revision`, and each
+  non-engine contract record `contracts/*\/contract.json` `contract_version`.
  *
  * The domains are independent and are never compared with each other. This
  * check only requires every value to be present and semver-shaped: the
@@ -24,7 +25,7 @@
  * Exit codes: 0 pass, 1 version-domain or tag failure, 2 usage error.
  */
 
-import { readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -190,6 +191,32 @@ async function inspectProjects(
   }
   for (const name of contracts) {
     const source = `contracts/${name}/contract-builder.json`;
+    const recordSource = `contracts/${name}/contract.json`;
+    if (
+      !(await fileExists(path.join(root, source))) &&
+      (await fileExists(path.join(root, recordSource)))
+    ) {
+      try {
+        const parsed = await readJsonObject(path.join(root, recordSource));
+        const version = requireVersion(
+          recordSource,
+          "contract_version",
+          parsed.contract_version,
+          problems,
+        );
+        if (version !== null) {
+          report.push({
+            kind: "project",
+            source: recordSource,
+            field: "contract_version",
+            version,
+          });
+        }
+      } catch (error) {
+        problems.push(`${recordSource}: ${messageOf(error)}`);
+      }
+      continue;
+    }
     try {
       const parsed = await readJsonObject(path.join(root, source));
       const project = parsed.project;
@@ -204,6 +231,16 @@ async function inspectProjects(
     } catch (error) {
       problems.push(`${source}: ${messageOf(error)}`);
     }
+  }
+}
+
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await access(file);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
   }
 }
 

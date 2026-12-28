@@ -123,6 +123,7 @@ rebuilding an unchanged project leaves the output byte-identical.
 | `spec/` | the engine: builder CLI and the domain-neutral core (`lib/`) |
 | `profiles/` | `core000/` (self-contract profile) and `example/` (synthetic executable fixture profile) |
 | `contracts/core000/` | the CORE-000 self-contract: declared inputs, harness, generated artifact |
+| `contracts/research-brief-001/` | the RESEARCH-BRIEF-001 schema, fixtures and registration |
 | `pap/` | PAP v0.1 verifier: CLI, schemas, conformance corpus, fixtures |
 | `pipeline/` | producer side: deterministic CORE-000 PAP packer, trust-policy gate and independent-verification batch (C4/C6) |
 | `scripts/` | deterministic CI helpers: documentation link check and coverage floors |
@@ -246,12 +247,30 @@ declared locale renders in English.
 | `bun run pap -- verify <PACKAGE>` | PAP v0.1 verifier: `verify`, `inspect`, `explain` |
 | `bun run pap:test` | PAP vectors, conformance corpus, hostile input, CLI |
 | `bun run pack:core000` | deterministic CORE-000 PAP packer (producer side) |
+| `bun run pack:research001 --brief <file> --out <dir> [--force]` | validate a RESEARCH-BRIEF-001 brief and emit a PAP bundle |
 
 CI (`.github/workflows/ci.yml`) runs, in order, `bun install --frozen-lockfile`, `bun audit`,
 `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run docs:links`,
 `bun run coverage`, `bun run coverage:check` and `bun run check:all`; all of them must be green
 before a pull request can land. Two further jobs — the CORE-000 `pipeline` chain (C4) and the
 `pipeline-independent` batch (C6) — run after `check` and are not required statuses yet.
+
+## Research briefs (`RESEARCH-BRIEF-001`)
+
+[`contracts/research-brief-001/`](./contracts/research-brief-001/README.md) holds the
+`RESEARCH-BRIEF-001` JSON Schema, its registration and valid/invalid fixtures. Validate a
+brief and emit an offline-verifiable PAP v0.1 bundle:
+
+```bash
+bun run pack:research001 --brief contracts/research-brief-001/fixtures/valid-brief.json --out /tmp/research-brief-bundle
+bun run pap -- verify /tmp/research-brief-bundle
+```
+
+The packer validates the brief against the schema before writing anything, refuses invalid
+briefs non-zero with the failing schema paths, writes only under the requested output
+directory, and requires `--force` to replace an existing bundle. `pap verify` must report
+`VERDICT: PASS` and exit 0. That only proves the packaged bytes are intact; adopting a brief
+into `compat-spec.json` or an architecture registry remains an explicit owner decision.
 
 ## Version domains and releases
 
@@ -261,7 +280,7 @@ Three version domains are independent and must never be synchronised:
 |---|---|---|
 | Engine | `package.json` `version` | the engine release; embedded in build identity and artifact provenance |
 | Profile | `profiles/*/profile.json` `version` | each profile's own evolution |
-| Project | `contracts/*/contract-builder.json` `project.revision` | the particular project/content revision |
+| Project | `contracts/*/contract-builder.json` `project.revision`; non-engine contract records use `contracts/*/contract.json` `contract_version` | the particular project/content revision |
 
 They coincide today (`0.1.0`) only by accident. The extracted CORE-001 project already shows the
 distinction: `project.revision` `0.3.3` with `profile.version` `0.1.0` (see the UIA repository).

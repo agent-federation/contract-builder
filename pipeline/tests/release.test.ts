@@ -30,6 +30,8 @@ interface FixtureOptions {
   readonly profiles?: Readonly<Record<string, string | null>>;
   /** A null value omits that project's `project.revision`. */
   readonly contracts?: Readonly<Record<string, string | null>>;
+  /** Non-engine contract records under contracts/<id>/contract.json; null omits contract_version. */
+  readonly contractRecords?: Readonly<Record<string, string | null>>;
 }
 
 async function writeJson(file: string, value: unknown): Promise<void> {
@@ -59,6 +61,12 @@ async function withFixture(
       await writeJson(
         path.join(root, "contracts", id, "contract-builder.json"),
         revision === null ? { project: {} } : { project: { revision } },
+      );
+    }
+    for (const [id, version] of Object.entries(options.contractRecords ?? {})) {
+      await writeJson(
+        path.join(root, "contracts", id, "contract.json"),
+        version === null ? {} : { contract_version: version },
       );
     }
     await run(root);
@@ -155,6 +163,46 @@ test("version domains: a malformed profile version fails", async () => {
     async (root) => {
       const report = await inspectVersionDomains(root);
       assert.ok(hasProblem(report, "profiles/core001/profile.json: version"));
+      assert.ok(hasProblem(report, "not semver-shaped"));
+    },
+  );
+});
+
+test("version domains: a contract record declares contract_version in the project domain", async () => {
+  await withFixture(
+    {
+      engine: "0.1.0",
+      profiles: { core000: "0.1.0" },
+      contracts: { core000: "0.1.0" },
+      contractRecords: { "research-brief-001": "0.2.0" },
+    },
+    async (root) => {
+      const report = await inspectVersionDomains(root);
+      assert.deepEqual(report.problems, []);
+      const record = report.domains.find(
+        (domain) => domain.source === "contracts/research-brief-001/contract.json",
+      );
+      assert.deepEqual(record, {
+        kind: "project",
+        source: "contracts/research-brief-001/contract.json",
+        field: "contract_version",
+        version: "0.2.0",
+      });
+    },
+  );
+});
+
+test("version domains: a malformed contract record version fails", async () => {
+  await withFixture(
+    {
+      engine: "0.1.0",
+      profiles: { core000: "0.1.0" },
+      contracts: { core000: "0.1.0" },
+      contractRecords: { "research-brief-001": "v0.1.0" },
+    },
+    async (root) => {
+      const report = await inspectVersionDomains(root);
+      assert.ok(hasProblem(report, "contracts/research-brief-001/contract.json: contract_version"));
       assert.ok(hasProblem(report, "not semver-shaped"));
     },
   );
