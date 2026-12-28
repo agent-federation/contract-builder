@@ -12,6 +12,7 @@
  * vendored normative PAP Appendix A-D schemas.
  */
 
+import type { Stats } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -242,7 +243,7 @@ function assertNotFilesystemRoot(outDir: string): void {
 }
 
 async function prepareOutputDirectory(outDir: string, force: boolean): Promise<void> {
-  let stats;
+  let stats: Stats;
   try {
     stats = await lstat(outDir);
   } catch (error) {
@@ -288,7 +289,7 @@ async function prepareOutputDirectory(outDir: string, force: boolean): Promise<v
   }
   if (unexpected.length > 0) {
     throw new Error(
-      `refusing to overwrite ${outDir}: unexpected entries not owned by this packer: ${unexpected.sort().join(", ")}`,
+      `refusing to overwrite ${outDir}: unexpected entries not owned by this packer: ${unexpected.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0)).join(", ")}`,
     );
   }
   for (const relative of ownedFiles) {
@@ -316,15 +317,17 @@ function parseArgs(argv: readonly string[]): CliOptions {
       force = true;
       continue;
     }
-    if (arg === "--brief" || (arg !== undefined && arg.startsWith("--brief="))) {
+    if (arg === "--brief" || arg?.startsWith("--brief=") === true) {
       if (briefPath !== undefined) throw new Error("--brief may be given only once");
+      if (arg === undefined) throw new Error("--brief requires a file");
       const value = arg === "--brief" ? argv[++index] : arg.slice("--brief=".length);
       if (value === undefined || value.length === 0) throw new Error("--brief requires a file");
       briefPath = value;
       continue;
     }
-    if (arg === "--out" || (arg !== undefined && arg.startsWith("--out="))) {
+    if (arg === "--out" || arg?.startsWith("--out=") === true) {
       if (outDir !== undefined) throw new Error("--out may be given only once");
+      if (arg === undefined) throw new Error("--out requires a directory");
       const value = arg === "--out" ? argv[++index] : arg.slice("--out=".length);
       if (value === undefined || value.length === 0) {
         throw new Error("--out requires a directory");
