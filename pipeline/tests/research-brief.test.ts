@@ -229,6 +229,23 @@ test("pack:research001 never overwrites an existing bundle without --force", asy
     assert.deepEqual(await listFiles(outDir), before);
     assert.deepEqual(await readFile(path.join(outDir, "assurance-package.json")), manifestBefore);
 
+    const foreignFile = path.join(outDir, "keep.txt");
+    await writeFile(foreignFile, "do not delete\n");
+    const refusedForeign = run([
+      "run",
+      "pack:research001",
+      "--brief",
+      VALID_BRIEF,
+      "--out",
+      outDir,
+      "--force",
+    ]);
+    assert.notEqual(refusedForeign.status, 0);
+    assert.match(refusedForeign.stderr, /unexpected entries not owned by this packer/);
+    assert.equal(await readFile(foreignFile, "utf8"), "do not delete\n");
+    assert.deepEqual(await readFile(path.join(outDir, "assurance-package.json")), manifestBefore);
+    await rm(foreignFile);
+
     const replacement = await readJson(VALID_BRIEF);
     replacement.target.name = "replacement-agent-protocol";
     const replacementPath = path.join(tempRoot, "replacement.json");

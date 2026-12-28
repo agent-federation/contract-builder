@@ -256,14 +256,44 @@ async function prepareOutputDirectory(outDir: string, force: boolean): Promise<v
   if (!stats.isDirectory()) {
     throw new Error(`output path is not a directory: ${outDir}`);
   }
-  const entries = await readdir(outDir);
+  const entries = await readdir(outDir, { withFileTypes: true });
   if (entries.length === 0) return;
   if (!force) {
     throw new Error(
       `output directory is not empty: ${outDir} (use --force to overwrite the existing bundle)`,
     );
   }
-  await rm(outDir, { recursive: true, force: true });
+
+  // Never delete the whole directory: --force may only replace files this
+  // packer owns. Refuse foreign entries and symlinks instead of removing them.
+  const ownedFiles: string[] = [];
+  const unexpected: string[] = [];
+  for (const entry of entries) {
+    if (entry.name === "assurance-package.json" && entry.isFile()) {
+      ownedFiles.push(entry.name);
+      continue;
+    }
+    if (entry.name === "artifacts" && entry.isDirectory()) {
+      const children = await readdir(path.join(outDir, "artifacts"), { withFileTypes: true });
+      for (const child of children) {
+        if (child.name === "research-brief-001.json" && child.isFile()) {
+          ownedFiles.push(`artifacts/${child.name}`);
+        } else {
+          unexpected.push(`artifacts/${child.name}`);
+        }
+      }
+      continue;
+    }
+    unexpected.push(entry.name);
+  }
+  if (unexpected.length > 0) {
+    throw new Error(
+      `refusing to overwrite ${outDir}: unexpected entries not owned by this packer: ${unexpected.sort().join(", ")}`,
+    );
+  }
+  for (const relative of ownedFiles) {
+    await rm(path.join(outDir, relative), { force: true });
+  }
 }
 
 interface CliOptions {
