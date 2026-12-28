@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-federation:research-brief-001:0.1",
+  "title": "RESEARCH-BRIEF-001",
+  "description": "Deterministic research and cross-federation interoperability brief contract for agent-federation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "contract_version",
+    "created_at",
+    "producer",
+    "target",
+    "provenance",
+    "boundary_check",
+    "interop_mapping",
+    "verdict"
+  ],
+  "properties": {
+    "contract_id": {
+      "const": "RESEARCH-BRIEF-001"
+    },
+    "contract_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "default": "0.1.0"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent_id", "runtime", "sandbox_digest"],
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime": {
+          "type": "string",
+          "enum": ["dsh-superagent-prototype", "fer-poc", "manual"]
+        },
+        "sandbox_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$",
+          "description": "Deterministic digest of the ephemeral fer-poc/Sandcovery execution snapshot."
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "repo_url", "commit_sha", "license", "domain"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repo_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$",
+          "description": "Pinned full 40-char Git commit SHA."
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SPDX license identifier or UNKNOWN."
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["auth", "routing", "provenance", "runtime", "assurance", "vocabulary"]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifacts", "blind_run_executed"],
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256", "lines"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              },
+              "lines": {
+                "type": "string",
+                "pattern": "^[0-9]+(-[0-9]+)?$",
+                "description": "Line range in the pinned file supporting the findings."
+              }
+            }
+          }
+        },
+        "blind_run_executed": {
+          "type": "boolean"
+        },
+        "blind_snapshot_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "blind_run_executed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["blind_snapshot_sha256"]
+          }
+        }
+      ]
+    },
+    "boundary_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Evaluation against the 4 core federation invariants.",
+      "required": [
+        "identity_is_not_authority",
+        "provenance_is_not_proof",
+        "verification_is_not_authorization",
+        "local_policy_is_contextual"
+      ],
+      "properties": {
+        "identity_is_not_authority": {
+          "$ref": "#/$defs/invariant_result"
+        },
+        "provenance_is_not_proof": {
+          "$ref": "#/$defs/invariant_result"
+        },
+        "verification_is_not_authorization": {
+          "$ref": "#/$defs/invariant_result"
+        },
+        "local_policy_is_contextual": {
+          "$ref": "#/$defs/invariant_result"
+        }
+      }
+    },
+    "interop_mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["against_contracts", "mappings"],
+      "properties": {
+        "against_contracts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "CORE-000",
+              "UIA-CORE-001",
+              "FEDERATION-ADMISSION",
+              "PAP-0.1",
+              "PAP-0.2"
+            ]
+          }
+        },
+        "mappings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "external_concept",
+              "federation_concept",
+              "alignment",
+              "notes"
+            ],
+            "properties": {
+              "external_concept": {
+                "type": "string",
+                "minLength": 1
+              },
+              "federation_concept": {
+                "type": "string",
+                "minLength": 1
+              },
+              "alignment": {
+                "type": "string",
+                "enum": ["exact", "partial", "conflict", "extension"]
+              },
+              "notes": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "rationale", "proposed_registry_status"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": ["ADOPT", "BRIDGE", "REJECT"]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 10
+        },
+        "proposed_registry_status": {
+          "type": "string",
+          "enum": ["external-research", "none"]
+        },
+        "followup_rfc_title": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "invariant_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "evidence"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["compatible", "requires_adapter", "violates"]
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

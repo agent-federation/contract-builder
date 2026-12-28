@@ -70,6 +70,7 @@ bun pipeline/run-verifier.ts verify <PACKAGE> # the pinned *released* verifier
 bun run pap -- verify <PACKAGE> # the transitional in-repo copy; see pap/README.md
 bun run pap:test                # the transitional copy's suite
 bun run pack:core000 --out <DIR> # CORE-000 PAP producer; writes outside the checkout only
+bun run pack:research001 --brief <FILE> --out <DIR> [--force] # RESEARCH-BRIEF-001 PAP producer; writes outside the checkout only
 bun run gate:core000 --report <FILE> --policy <FILE> --out <FILE> # acceptance gate over a PAP report
 bun run pipeline:test           # producer, gate, release gate, CI helper and independent-batch tests
 ```
@@ -128,6 +129,7 @@ The CORE-001 artifact rule moved to the UIA repository with the project
 - `contracts/` — the CORE-000 self-contract: declared inputs (`claims.yml`,
   `structure.yml`, `contract-builder.json`), the harness (`run.ts`, `mutations.ts`)
   and the generated `core000/output/CORE-000.draft.md`; its artifact rule is above.
+  `research-brief-001/` holds the RESEARCH-BRIEF-001 schema, registration and fixtures.
 - `tests/` — engine tests (`build`, `golden`, `ir`, `manifest`, `hook`,
   `renderer`, `genericity`, `provenance`, `identity`, `engine-root`,
   `example-profile`, `consent`, `fail-closed`, `locale`, `envelope`,
@@ -143,7 +145,8 @@ The CORE-001 artifact rule moved to the UIA repository with the project
   `fixtures/pap-v0.1/`, `tests/`); its README holds the verifier commands and
   conformance notes.
 - `pipeline/` — the producer side of PAP, outside the verifier boundary: the
-  deterministic CORE-000 packer (`pack:core000`), the acceptance gate
+  deterministic CORE-000 packer (`pack:core000`), the RESEARCH-BRIEF-001 packer
+  (`pack:research001`), the acceptance gate
   (`gate:core000`), the release-tag check (`release:check`), the CORE-000 trust
   policy, the CI helpers and the independent-verification batch; `pap/` never
   imports it. The mapping and the gate rule are in

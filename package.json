@@ -18,6 +18,7 @@
     "pap": "bun pap/src/cli.ts",
     "pap:test": "bun test pap/tests",
     "pack:core000": "bun pipeline/pack.ts",
+    "pack:research001": "bun pipeline/pack-research.ts",
     "gate:core000": "bun pipeline/gate.ts",
     "pipeline:independent": "bun pipeline/independent.ts",
     "pipeline:evidence": "bun pipeline/evidence.ts",

@@ -121,7 +121,7 @@ The three version domains are **independent** and must never be compared for equ
 |---|---|
 | Engine | `package.json` `version` |
 | Profile | `profiles/*/profile.json` `version` |
-| Project | `contracts/*/contract-builder.json` `project.revision` |
+| Project | `contracts/*/contract-builder.json` `project.revision`; non-engine contract records use `contracts/*/contract.json` `contract_version` |
 
 The extracted CORE-001 project already separates them: `project.revision` `0.3.3` with `profile.version` `0.1.0` (UIA repository). `bun run release:check --tag vX.Y.Z` validates that every domain is present and semver-shaped (without comparing them) and that the release tag is semver-shaped and equals the engine `package.json` `version`; a mismatch or malformed tag fails, and a missing `--tag` is a usage error, not a pass. The repository has no release tags yet (declared **MVP without public releases**). `bun run check:all` and the identity tests already cover the engine `package.json` ↔ generated artifacts/provenance, so the release tag is the only engine-version source this gate adds.
 
